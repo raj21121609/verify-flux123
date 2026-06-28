@@ -54,7 +54,7 @@ export default function HomePage() {
                     </h1>
 
                     <p className="hp-hero-desc">
-                        Evzones Protocol transforms passive video files into active, self-defending
+                        Verify Flux transforms passive video files into active, self-defending
                         assets. Encrypted in your browser. Vault-locked. Impossible to extract —
                         even from the network tab.
                     </p>
@@ -87,7 +87,7 @@ export default function HomePage() {
                 <div className="hp-terminal" aria-hidden>
                     <div className="hp-terminal-bar">
                         <span /><span /><span />
-                        <code>evzones_engine.js</code>
+                        <code>verify_flux.js</code>
                     </div>
                     <div className="hp-terminal-body">
                         <div className="hp-tl"><span className="hp-tl-dim">01</span> <span className="hp-tl-key">const</span> brain = <span className="hp-tl-str">vault</span>.unlock(assetID)</div>
@@ -145,7 +145,7 @@ export default function HomePage() {
                         <div className="hp-section-tag">ABOUT</div>
                         <h2 className="hp-section-title">Built for creators who can't afford a leak.</h2>
                         <p className="hp-about-desc">
-                            Evzones Protocol was built for sports broadcasters, filmmakers, and
+                            Verify Flux was built for sports broadcasters, filmmakers, and
                             enterprise teams distributing sensitive video content. Standard CDN
                             protection is easily bypassed. Our approach is different — the video is
                             cryptographically useless without a real-time handshake with our vault.
@@ -270,7 +270,7 @@ export default function HomePage() {
                 <div className="hp-footer-inner">
                     <div className="hp-footer-logo">
                         <span className="hp-footer-mark">◈</span>
-                        <span>EVZONES PROTOCOL</span>
+                        <span>VERIFY FLUX</span>
                     </div>
                     <div className="hp-footer-links">
                         <a href="#about">About</a>
@@ -280,7 +280,7 @@ export default function HomePage() {
                         <Link to="/auth">Log In</Link>
                     </div>
                     <div className="hp-footer-copy">
-                        © {new Date().getFullYear()} Evzones Protocol. All rights reserved.
+                        © {new Date().getFullYear()} Verify Flux. All rights reserved.
                     </div>
                 </div>
             </footer>
