@@ -48,25 +48,44 @@ export default function AppShell() {
 
   const isActive = (path) => location.pathname === `/app${path}`;
 
-  const navLink = (to, label) => (
-    <Link
-      to={`/app${to}`}
-      onClick={() => setMenuOpen(false)}
-      style={{
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '14px',
-        fontWeight: 500,
-        color: isActive(to) ? 'var(--accent)' : 'var(--text-secondary)',
-        textDecoration: 'none',
-        padding: '8px 16px',
-        borderRadius: '8px',
-        background: isActive(to) ? 'var(--accent-soft)' : 'transparent',
-        transition: 'var(--transition)',
-      }}
-    >
-      {label}
-    </Link>
-  );
+  const navLink = (to, label) => {
+    const targetPath = `/app${to}`;
+    const currentPath = location.pathname;
+    
+    // We need a full reload if transitioning to/from studio (which uses COOP/COEP isolation)
+    const isToStudio = to === '/studio' || to === '/';
+    const isFromStudio = currentPath === '/app/studio' || currentPath === '/app' || currentPath === '/app/';
+    const needsReload = (isToStudio && !isFromStudio) || (!isToStudio && isFromStudio);
+
+    const handleClick = (e) => {
+      if (needsReload) {
+        e.preventDefault();
+        window.location.href = targetPath;
+      } else {
+        setMenuOpen(false);
+      }
+    };
+
+    return (
+      <Link
+        to={targetPath}
+        onClick={handleClick}
+        style={{
+          fontFamily: 'Inter, sans-serif',
+          fontSize: '14px',
+          fontWeight: 500,
+          color: isActive(to) ? 'var(--accent)' : 'var(--text-secondary)',
+          textDecoration: 'none',
+          padding: '8px 16px',
+          borderRadius: '8px',
+          background: isActive(to) ? 'var(--accent-soft)' : 'transparent',
+          transition: 'var(--transition)',
+        }}
+      >
+        {label}
+      </Link>
+    );
+  };
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }}>
@@ -96,6 +115,16 @@ export default function AppShell() {
           {/* Logo */}
           <Link
             to="/app"
+            onClick={(e) => {
+              const currentPath = location.pathname;
+              const isFromStudio = currentPath === '/app/studio' || currentPath === '/app' || currentPath === '/app/';
+              if (!isFromStudio) {
+                e.preventDefault();
+                window.location.href = '/app';
+              } else {
+                setMenuOpen(false);
+              }
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',

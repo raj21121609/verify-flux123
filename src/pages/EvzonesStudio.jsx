@@ -832,7 +832,7 @@ export default function EvzonesStudio() {
                   className="ev-upgrade-modal-btn upgrade" 
                   onClick={() => {
                     setShowUpgradeModal(false);
-                    navigate('/app/upgrade');
+                    window.location.href = '/app/upgrade';
                   }}
                 >
                   Upgrade Now ✨
