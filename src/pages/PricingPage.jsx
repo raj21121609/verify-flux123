@@ -50,7 +50,7 @@ export default function PricingPage() {
         body: JSON.stringify({
           amount: 160000, // $20 USD equivalent (approx. 1600 INR) in paise
           currency: 'INR',
-          receipt: `rcpt_${user.email.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}`
+          receipt: `rcpt_${Date.now()}`
         })
       });
 
