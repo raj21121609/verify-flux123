@@ -49,10 +49,7 @@ export default async function handler(req, res) {
     } catch (err) {
         console.error('Create order error:', err);
         const errorMessage = err.error?.description || err.message || 'Failed to create Razorpay order';
-        // Handle auth failures from Razorpay
-        if (err.statusCode === 401 || errorMessage.toLowerCase().includes('auth')) {
-            return res.status(401).json({ error: 'Razorpay authentication failed' });
-        }
-        return res.status(500).json({ error: errorMessage });
+        const statusCode = err.statusCode || 500;
+        return res.status(statusCode).json({ error: errorMessage });
     }
 }
