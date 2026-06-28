@@ -42,7 +42,7 @@ export default function Navbar() {
                     {/* Logo */}
                     <Link to="/" className="ev-nav-logo">
                         <span className="ev-logo-mark">◈</span>
-                        <span className="ev-logo-text">EVZONES</span>
+                        <span className="ev-logo-text">Verify Flux</span>
                     </Link>
 
                     {/* Desktop links */}
