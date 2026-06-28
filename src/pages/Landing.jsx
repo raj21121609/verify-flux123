@@ -46,7 +46,6 @@ export default function Landing() {
   };
 
   const FAQS = [
-    { q: "How does the waitlist work?", a: "Joining the waitlist secures your early clearance node. As spots open up weekly, you'll receive a secure cryptographic handshake invite to create your client credentials." },
     { q: "How does Verify Flux secure videos without CDNs?", a: "Verify Flux splits your media into two parts: an initialization segment (the Brain) stored in our key vault, and an encrypted payload (the Brick) embedded in the standalone HTML. Playback is impossible without a validated, real-time key handshake." },
     { q: "Does range-request streaming work on Safari and iOS?", a: "Yes. Verify Flux uses a custom Service Worker that intercepts fetch events from local memory and serves them to Safari using partial content HTTP 206, bypassing iOS constraints without leaking decryption keys to the network tab." },
     { q: "How fast can I deactivate a leaked video?", a: "Instantly. The global kill switch updates the vault state in real-time. Any player currently streaming the asset will verify the handshake within 30 seconds, terminate playback, and wipe the private file buffers." },
