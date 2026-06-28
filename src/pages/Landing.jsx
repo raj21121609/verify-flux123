@@ -1,905 +1,1323 @@
-import { useState, useEffect, useRef } from "react";
-import { motion, useMotionValue, useSpring, useInView } from "framer-motion";
-import { Link } from "react-router-dom";
+import React, { useState, useEffect, useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useTheme } from '../context/ThemeContext';
 
-// ─── Font Injector ─────────────────────────────────────────────────────────────
-const FontInjector = () => {
-  useEffect(() => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap";
-    document.head.appendChild(link);
-    return () => document.head.removeChild(link);
-  }, []);
-  return null;
-};
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-const AMBER = "#f5a623";
-const AMBER_GOLD = "#d4891a";
-const AMBER_DIM = "rgba(245,166,35,0.50)";
-const CREAM = "#f0e6c8";
-const FD = "'Syncopate', sans-serif";
-const FM = "'Space Mono', monospace";
-
-// ─── useIsMobile ──────────────────────────────────────────────────────────────
-const useIsMobile = () => {
-  const [mob, setMob] = useState(false);
-  useEffect(() => {
-    const check = () => setMob(window.innerWidth <= 768);
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
-  return mob;
-};
-
-// ─── Global Styles ────────────────────────────────────────────────────────────
-const GlobalStyles = () => (
-  <style>{`
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background: #050300;
-      font-family: ${FM};
-      color: ${CREAM};
-      min-height: 100vh;
-      overflow-x: hidden;
-      -webkit-text-size-adjust: 100%;
-    }
-
-    @keyframes shimmer {
-      0%   { transform: translateX(-120%); }
-      100% { transform: translateX(220%); }
-    }
-    @keyframes grain {
-      0%,100% { transform: translate(0,0);    }
-      10%     { transform: translate(-2%,-3%);}
-      20%     { transform: translate(3%,2%);  }
-      30%     { transform: translate(-1%,4%); }
-      40%     { transform: translate(4%,-1%); }
-      50%     { transform: translate(-3%,3%); }
-      60%     { transform: translate(2%,-4%); }
-      70%     { transform: translate(-4%,1%); }
-      80%     { transform: translate(1%,-2%); }
-      90%     { transform: translate(-2%,4%); }
-    }
-    @keyframes scanline {
-      0%   { transform: translateY(-100%); }
-      100% { transform: translateY(100vh); }
-    }
-    @keyframes blink {
-      0%,100% { opacity: 1; }
-      50%     { opacity: 0; }
-    }
-    @keyframes ticker {
-      0%   { transform: translateX(0);    }
-      100% { transform: translateX(-50%); }
-    }
-    @keyframes flicker {
-      0%,95%,100% { opacity: 1;    }
-      96%         { opacity: 0.82; }
-      97%         { opacity: 1;    }
-      98%         { opacity: 0.88; }
-    }
-    @keyframes pulse-border {
-      0%,100% { border-color: rgba(245,166,35,0.18); }
-      50%     { border-color: rgba(245,166,35,0.36); }
-    }
-
-    ::selection { background: rgba(245,166,35,0.22); color: ${CREAM}; }
-    ::-webkit-scrollbar       { width: 3px; }
-    ::-webkit-scrollbar-track { background: #050300; }
-    ::-webkit-scrollbar-thumb { background: rgba(245,166,35,0.28); border-radius: 2px; }
-
-    /* ── Perf strips ── */
-    .perf-v { display: flex; }
-    .perf-h { display: none; }
-
-    /* ── Layout ── */
-    .page-body       { margin-left: 28px; margin-right: 28px; }
-    .container       { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
-    .features-grid   { grid-template-columns: repeat(4,1fr); }
-    .sentinel-outer  { grid-template-columns: 1fr 1fr; }
-    .sentinel-cards  { grid-template-columns: 1fr 1fr; }
-    .stat-row        { flex-direction: row; flex-wrap: wrap; }
-    .cta-btns        { flex-direction: row; flex-wrap: wrap; }
-    .nav-counter     { display: flex; }
-    .section-pad     { padding-top: 88px;  padding-bottom: 88px; }
-    .hero-pad        { padding-top: 10px;  padding-bottom: 88px; }
-    .cta-section-pad { padding-top: 80px;  padding-bottom: 80px; }
-
-    /* ── Tablet (769-1024) ── */
-    @media (min-width: 769px) and (max-width: 1024px) {
-      .features-grid  { grid-template-columns: 1fr 1fr !important; }
-      .sentinel-outer { grid-template-columns: 1fr !important; gap: 40px !important; }
-      .sentinel-cards { grid-template-columns: 1fr 1fr !important; }
-    }
-
-    /* ── Mobile (≤ 768) ── */
-    @media (max-width: 768px) {
-      .perf-v          { display: none  !important; }
-      .film-strips     { background: #080400 !important; }
-      .perf-h          { display: flex  !important; }
-      .page-body       { margin-left: 0 !important; margin-right: 0 !important; }
-      .container       { padding: 0 18px !important; }
-      .features-grid   { grid-template-columns: 1fr !important; }
-      .sentinel-outer  { grid-template-columns: 1fr !important; gap: 36px !important; }
-      .sentinel-cards  { grid-template-columns: 1fr 1fr !important; }
-      .stat-row        { flex-direction: column !important; gap: 10px !important; }
-      .stat-pill       { flex: none !important; width: 100% !important; }
-      .cta-btns        { flex-direction: column !important; }
-      .cta-btns a      { width: 100% !important; justify-content: center !important; }
-      .nav-counter     { display: none !important; }
-      .section-pad     { padding-top: 56px !important; padding-bottom: 56px !important; }
-      .hero-pad        { padding-top: 52px !important; padding-bottom: 60px !important; }
-      .cta-section-pad { padding-top: 52px !important; padding-bottom: 52px !important; }
-      .footer-inner    { flex-direction: column !important; text-align: center !important; gap: 8px !important; }
-      .footer-dots     { display: none !important; }
-      .sentinel-pipeline { font-size: 10px !important; word-break: break-all !important; }
-      .section-divider   { display: none !important; }
-      .logo1             { font-size: 9px !important; }
-      .logo-subtitle     { font-size: 7px !important; padding: 0px 2px !important; }
-      .console1          { font-size: 9px !important; padding: 4px 12px !important; }
-    }
-  `}</style>
-);
-
-// ─── Film Grain ───────────────────────────────────────────────────────────────
-const FilmGrain = () => (
-  <div style={{
-    position: "fixed", inset: "-50%", width: "200%", height: "200%",
-    pointerEvents: "none", zIndex: 9999, opacity: 0.03,
-    backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-    backgroundRepeat: "repeat",
-    animation: "grain 0.45s steps(2) infinite",
-  }} />
-);
-
-// ─── Scanline ─────────────────────────────────────────────────────────────────
-const Scanline = () => (
-  <div style={{
-    position: "fixed", top: 0, left: 0, right: 0, height: "2px",
-    background: "linear-gradient(to bottom, transparent, rgba(245,166,35,0.05), transparent)",
-    pointerEvents: "none", zIndex: 9998,
-    animation: "scanline 9s linear infinite",
-  }} />
-);
-
-// ─── Cursor Blob ──────────────────────────────────────────────────────────────
-const CursorBlob = () => {
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, { stiffness: 40, damping: 20 });
-  const sy = useSpring(y, { stiffness: 40, damping: 20 });
-  useEffect(() => {
-    const h = (e) => { x.set(e.clientX); y.set(e.clientY); };
-    window.addEventListener("mousemove", h);
-    return () => window.removeEventListener("mousemove", h);
-  }, [x, y]);
-  return (
-    <motion.div style={{
-      position: "fixed", top: 0, left: 0, x: sx, y: sy,
-      width: 560, height: 560, marginLeft: -280, marginTop: -280,
-      borderRadius: "50%",
-      background: "radial-gradient(circle, rgba(245,166,35,0.07) 0%, transparent 70%)",
-      filter: "blur(55px)", pointerEvents: "none", zIndex: 1,
-    }} />
-  );
-};
-
-// ─── Vertical Perf ────────────────────────────────────────────────────────────
-const VerticalPerf = ({ side }) => (
-  <div className="perf-v" style={{
-    position: "fixed", top: 0, bottom: 0, [side]: 0, width: "28px", zIndex: 50,
-    background: "linear-gradient(rgb(10, 5, 0), rgb(135, 103, 49), rgb(29, 23, 16))",
-    borderRight: side === "left" ? "1px solid rgba(245,166,35,0.08)" : "none",
-    borderLeft: side === "right" ? "1px solid rgba(245,166,35,0.08)" : "none",
-    flexDirection: "column", alignItems: "center", justifyContent: "space-around",
-    padding: "18px 0",
-  }}>
-    {Array.from({ length: 22 }).map((_, i) => (
-      <div key={i} style={{
-        width: "12px", height: "9px", borderRadius: "2px", background: "#000",
-        boxShadow: "inset 0 1px 3px rgba(0,0,0,1), 0 0 0 1px rgba(50,30,5,0.5)",
-        flexShrink: 0,
-      }} />
-    ))}
-  </div>
-);
-
-// ─── Horizontal Perf (mobile) ─────────────────────────────────────────────────
-const HorizPerf = ({ position }) => (
-  <div className="perf-h" style={{
-    height: "20px", background: "#0a0500",
-    borderBottom: position === "top" ? "1px solid rgba(245,166,35,0.08)" : "none",
-    borderTop: position === "bottom" ? "1px solid rgba(245,166,35,0.08)" : "none",
-    alignItems: "center", justifyContent: "space-around", padding: "0 6px",
-  }}>
-    {Array.from({ length: 14 }).map((_, i) => (
-      <div key={i} style={{
-        width: "9px", height: "7px", borderRadius: "2px", background: "#000",
-        boxShadow: "inset 0 1px 2px rgba(0,0,0,1), 0 0 0 1px rgba(50,30,5,0.5)",
-        flexShrink: 0,
-      }} />
-    ))}
-  </div>
-);
-
-// ─── Film Strip ───────────────────────────────────────────────────────────────
-const FilmStrip = () => (
-  <div className="film-strips" style={{
-    height: "26px", background: "linear-gradient(rgb(10, 5, 0), rgb(189, 148, 75), rgba(60, 42, 22, 0.99))",
-    borderTop: "1px solid rgba(50,28,5,0.6)", borderBottom: "1px solid rgba(50,28,5,0.6)",
-    display: "flex", alignItems: "center", justifyContent: "space-evenly",
-    padding: "0 24px", overflow: "hidden",
-  }}>
-    {Array.from({ length: 22 }).map((_, i) => (
-      <div key={i} style={{
-        width: "13px", height: "9px", borderRadius: "2px", background: "#010000",
-        boxShadow: "inset 0 1px 2px rgba(0,0,0,0.95), 0 0 0 1px rgba(48,28,5,0.45)",
-        flexShrink: 0,
-      }} />
-    ))}
-  </div>
-);
-
-// ─── Ticker ───────────────────────────────────────────────────────────────────
-const TickerTape = () => {
-  const words = [
-    "EVZONES PROTOCOL", "SENTINEL DRM v4.1", "ZERO BANDWIDTH DIST",
-    "GEMMA 2B ON-DEVICE", "OPFS PIPELINE", "FORENSIC BURN ACTIVE",
-    "RSA-2048 HANDSHAKE", "WEBGPU ACCELERATED", "10GB SINGLE FILE",
-    "WASM RUNTIME", "UNCOPYABLE ASSETS", "CLR-04 BUILD",
-  ];
-  const tape = [...words, ...words].join("  ·  ");
-  return (
-    <div style={{
-      background: "#080400",
-      borderTop: "1px solid rgba(245,166,35,0.09)",
-      borderBottom: "1px solid rgba(245,166,35,0.09)",
-      overflow: "hidden", height: "25px", display: "flex", alignItems: "center",
-      position: "relative",
-    }}>
-      <div style={{
-        position: "absolute", left: 0, right: 0, height: "100%", zIndex: 1,
-        background: "linear-gradient(to right, #080400 0%, transparent 6%, transparent 94%, #080400 100%)",
-      }} />
-      <div style={{
-        display: "flex", whiteSpace: "nowrap",
-        fontFamily: FM, fontSize: "12px", letterSpacing: "0.22em",
-        color: "rgba(245, 213, 166, 0.36)", textTransform: "uppercase",
-        animation: "ticker 50s linear infinite",
-      }}>
-        {tape}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{tape}
-      </div>
-    </div>
-  );
-};
-
-// ─── Corner Brackets ──────────────────────────────────────────────────────────
-const CB = ({ color = "rgba(245,166,35,0.3)", size = 10 }) => (
-  <>
-    {[
-      { top: "7px", left: "7px", bt: true, bl: true },
-      { top: "7px", right: "7px", bt: true, br: true },
-      { bottom: "7px", left: "7px", bb: true, bl: true },
-      { bottom: "7px", right: "7px", bb: true, br: true },
-    ].map((p, i) => (
-      <div key={i} style={{
-        position: "absolute",
-        top: p.top, left: p.left, right: p.right, bottom: p.bottom,
-        width: `${size}px`, height: `${size}px`,
-        borderTop: p.bt ? `1px solid ${color}` : "none",
-        borderBottom: p.bb ? `1px solid ${color}` : "none",
-        borderLeft: p.bl ? `1px solid ${color}` : "none",
-        borderRight: p.br ? `1px solid ${color}` : "none",
-        pointerEvents: "none",
-      }} />
-    ))}
-  </>
-);
-
-// ─── Icons ────────────────────────────────────────────────────────────────────
-const IShield = ({ s = 24, c = AMBER }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>;
-const IZap = ({ s = 24, c = AMBER }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>;
-const IFilm = ({ s = 24, c = AMBER }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="2" /><line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" /><line x1="2" y1="12" x2="22" y2="12" /><line x1="2" y1="7" x2="7" y2="7" /><line x1="2" y1="17" x2="7" y2="17" /><line x1="17" y1="17" x2="22" y2="17" /><line x1="17" y1="7" x2="22" y2="7" /></svg>;
-const ILock = ({ s = 24, c = AMBER }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>;
-const IEye = ({ s = 24, c = AMBER }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>;
-const IArrow = ({ s = 13 }) => <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></svg>;
-
-// ─── Reveal ───────────────────────────────────────────────────────────────────
-const Reveal = ({ children, delay = 0, y = 18 }) => {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true, margin: "-48px" });
-  return (
-    <motion.div ref={ref}
-      initial={{ opacity: 0, y }}
-      animate={inView ? { opacity: 1, y: 0 } : {}}
-      transition={{ duration: 0.68, delay, ease: [0.22, 1, 0.36, 1] }}>
-      {children}
-    </motion.div>
-  );
-};
-
-// ─── Film Frame Card ──────────────────────────────────────────────────────────
-const FilmFrame = ({ serial, icon, title, desc, index }) => {
-  const [hov, setHov] = useState(false);
-  return (
-    <Reveal delay={index * 0.07}>
-      <div
-        onMouseEnter={() => setHov(true)}
-        onMouseLeave={() => setHov(false)}
-        style={{
-          position: "relative", overflow: "hidden",
-          background: hov
-            ? "linear-gradient(160deg,#110800,#0b0500)"
-            : "linear-gradient(160deg,#0d0600,#070300)",
-          border: `1px solid ${hov ? "rgba(245,166,35,0.32)" : "rgba(68,38,5,0.45)"}`,
-          transition: "all 0.3s",
-          boxShadow: hov ? "0 0 36px rgba(245,166,35,0.07)" : "none",
-          animation: `flicker ${10 + index * 2.1}s infinite`,
-          animationDelay: `${index * 2.0}s`,
-        }}>
-        <CB color={hov ? "rgba(245,166,35,0.55)" : "rgba(65,38,5,0.65)"} />
-
-        {/* Top strip */}
-        <div style={{
-          background: "#060300", borderBottom: "1px solid rgba(48,26,5,0.65)",
-          padding: "6px 12px", display: "flex", alignItems: "center", justifyContent: "space-between",
-        }}>
-          <span style={{
-            fontFamily: FM, fontSize: "12px",
-            color: hov ? AMBER : "rgba(245,166,35,0.36)",
-            letterSpacing: "0.22em", textTransform: "uppercase",
-            transition: "color 0.3s",
-          }}>{serial}</span>
-          <div style={{ display: "flex", gap: "3px" }}>
-            {[0, 1, 2, 3, 4].map(j => (
-              <div key={j} style={{
-                width: "3px", height: "3px", borderRadius: "50%",
-                background: j === 0 ? AMBER : "rgba(245,166,35,0.16)",
-              }} />
-            ))}
-          </div>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: "20px 16px 24px" }}>
-          <div style={{ marginBottom: "12px", opacity: hov ? 1 : 0.62, transition: "opacity 0.3s" }}>
-            {icon}
-          </div>
-          <h3 style={{
-            fontFamily: FD, fontSize: "11px", fontWeight: 700,
-            color: CREAM, letterSpacing: "0.17em", textTransform: "uppercase",
-            marginBottom: "10px", lineHeight: 1.5,
-          }}>{title}</h3>
-          <p style={{
-            fontFamily: FM, fontSize: "12px",
-            color: "rgba(200,175,120,0.58)", lineHeight: 1.85, letterSpacing: "0.02em",
-          }}>{desc}</p>
-        </div>
-
-        {/* Bottom strip */}
-        <div style={{
-          background: "#060300", borderTop: "1px solid rgba(48,26,5,0.65)",
-          padding: "4px 12px",
-          fontFamily: FM, fontSize: "11px",
-          color: "rgba(245,166,35,0.16)", letterSpacing: "0.13em", textTransform: "uppercase",
-        }}>
-          EVZONES / PROTOCOL / {String(index + 1).padStart(4, "0")}
-        </div>
-      </div>
-    </Reveal>
-  );
-};
-
-// ─── Sentinel Card ────────────────────────────────────────────────────────────
-const SentinelCard = ({ label, value, desc, delay }) => {
-  const [hov, setHov] = useState(false);
-  return (
-    <Reveal delay={delay}>
-      <div
-        onMouseEnter={() => setHov(true)}
-        onMouseLeave={() => setHov(false)}
-        style={{
-          position: "relative", padding: "16px 14px",
-          background: hov ? "rgba(245,166,35,0.04)" : "transparent",
-          border: `1px solid ${hov ? "rgba(245,166,35,0.28)" : "rgba(68,38,5,0.38)"}`,
-          transition: "all 0.25s", cursor: "default",
-        }}>
-        <CB color={hov ? "rgba(245,166,35,0.5)" : "rgba(68,38,5,0.5)"} size={8} />
-        <div style={{
-          fontFamily: FM, fontSize: "12px", color: AMBER,
-          letterSpacing: "0.24em", textTransform: "uppercase", marginBottom: "6px",
-        }}>{label}</div>
-        <div style={{
-          fontFamily: FD, fontSize: "14px", fontWeight: 700,
-          color: CREAM, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "7px",
-          wordBreak: "break-word",
-        }}>{value}</div>
-        <div style={{
-          fontFamily: FM, fontSize: "12px",
-          color: "rgba(200,175,120,0.52)", lineHeight: 1.75, letterSpacing: "0.01em",
-        }}>{desc}</div>
-      </div>
-    </Reveal>
-  );
-};
-
-// ─── CTA Button ───────────────────────────────────────────────────────────────
-const CTABtn = ({ to, children, primary = true, wide = false }) => (
-  <Link to={to} style={{
-    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "9px",
-    padding: "13px 24px",
-    width: wide ? "100%" : undefined,
-    position: "relative", overflow: "hidden",
-    background: primary
-      ? `linear-gradient(to right, ${AMBER_GOLD}, ${AMBER}, #f5c842, ${AMBER}, ${AMBER_GOLD})`
-      : "transparent",
-    border: primary
-      ? "1px solid rgba(245,200,66,0.4)"
-      : "1px solid rgba(245,166,35,0.25)",
-    fontFamily: FM, fontSize: "12px", fontWeight: 700,
-    letterSpacing: "0.18em", textTransform: "uppercase",
-    color: primary ? "#1a0800" : AMBER_DIM,
-    textDecoration: "none",
-    boxShadow: primary
-      ? "0 6px 32px rgba(212,137,26,0.32), inset 0 1px 0 rgba(255,240,120,0.3)"
-      : "none",
-    WebkitTapHighlightColor: "transparent",
-  }}>
-    {primary && (
-      <div style={{
-        position: "absolute", inset: 0,
-        background: "linear-gradient(90deg,transparent,rgba(255,255,200,0.36),transparent)",
-        animation: "shimmer 2.8s ease-in-out infinite 0.8s",
-      }} />
-    )}
-    <span style={{ position: "relative" }}>{children}</span>
-    {primary && <span style={{ position: "relative" }}><IArrow s={12} /></span>}
-  </Link>
-);
-
-// ─── Main Component ───────────────────────────────────────────────────────────
 export default function Landing() {
-  const [scrolled, setScrolled] = useState(false);
-  const [frameCount, setFrameCount] = useState(0);
-  const isMobile = useIsMobile();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+  const [waitlistCount, setWaitlistCount] = useState(361);
+  const [emailInput, setEmailInput] = useState("");
+  const [activeFaq, setActiveFaq] = useState(null);
+  
+  // Interactive features states
+  const [importing, setImporting] = useState(false);
+  const [importedFiles, setImportedFiles] = useState([]);
+  const [invoiceAmount, setInvoiceAmount] = useState(20);
+  const [invoiceCreated, setInvoiceCreated] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const id = setInterval(() => setFrameCount(c => (c + 1) % 99999), 42);
+    const id = setInterval(() => {
+      setWaitlistCount(c => c + (Math.random() > 0.7 ? 1 : 0));
+    }, 4000);
     return () => clearInterval(id);
   }, []);
 
-  const FEATURES = [
-    { serial: "SNTNL_01", icon: <IShield s={26} />, title: "Secure Playback", desc: "The video is split into encrypted body (the Brick) and metadata brain. The brain lives in a remote vault; without it, the file is useless. Revoke access anytime — all distributed copies die instantly." },
-    { serial: "SNTNL_02", icon: <IFilm s={26} />, title: "OPFS Pipeline", desc: "The HTML file carries the encrypted 10GB payload. Your browser moves it into Origin Private File System (OPFS) in chunks — no RAM overload. Streamed directly, no CDN needed." },
-    { serial: "SNTNL_03", icon: <IZap s={26} />, title: "Forensic Watermarking", desc: "Each viewer gets a unique, invisible ID baked into the video frames. Even a screen recording or camera capture can be traced back to the leaker. No performance hit." },
-    { serial: "SNTNL_04", icon: <IEye s={26} />, title: "Gemma AI Guard", desc: "Google's Gemma 2B model runs locally via WebGPU. It watches for screen‑recording software, bots, or suspicious behavior — and kills the stream instantly. No data leaves your device." },
-  ];
+  const handleJoinWaitlist = (e) => {
+    e.preventDefault();
+    if (!emailInput) return;
+    navigate(`/login?tab=signup&email=${encodeURIComponent(emailInput)}`);
+  };
 
-  const SENTINEL_TECH = [
-    { label: "Core Runtime", value: "WebAssembly + FFmpeg", desc: "Encryption and slicing happen locally in your browser. No video data ever touches our servers." },
-    { label: "Storage Layer", value: "OPFS (Origin Private FS)", desc: "The 10GB encrypted brick lives inside your browser's virtual file system. Fast, sandboxed, DevTools‑invisible." },
-    { label: "Key Exchange", value: "RSA + AES‑CTR", desc: "One‑time key pair per session. Server calculates segment keys on‑the‑fly using HMAC — nothing stored." },
-    { label: "AI Guard", value: "Gemma 2B via WebGPU", desc: "Runs locally. Detects screen‑recording, automation, or abnormal viewing. Kills stream on threat." },
+  const handleImportMock = () => {
+    setImporting(true);
+    setTimeout(() => {
+      setImporting(false);
+      setImportedFiles(prev => ["Feature_Film_Final.mp4", ...prev]);
+    }, 1500);
+  };
+
+  const toggleFaq = (idx) => {
+    setActiveFaq(activeFaq === idx ? null : idx);
+  };
+
+  const FAQS = [
+    { q: "How does the waitlist work?", a: "Joining the waitlist secures your early clearance node. As spots open up weekly, you'll receive a secure cryptographic handshake invite to create your client credentials." },
+    { q: "How does Verify Flux secure videos without CDNs?", a: "Verify Flux splits your media into two parts: an initialization segment (the Brain) stored in our key vault, and an encrypted payload (the Brick) embedded in the standalone HTML. Playback is impossible without a validated, real-time key handshake." },
+    { q: "Does range-request streaming work on Safari and iOS?", a: "Yes. Verify Flux uses a custom Service Worker that intercepts fetch events from local memory and serves them to Safari using partial content HTTP 206, bypassing iOS constraints without leaking decryption keys to the network tab." },
+    { q: "How fast can I deactivate a leaked video?", a: "Instantly. The global kill switch updates the vault state in real-time. Any player currently streaming the asset will verify the handshake within 30 seconds, terminate playback, and wipe the private file buffers." },
+    { q: "Can I customize the domain restriction whitelists?", a: "Absolutely. You can specify precise whitelists (e.g., example.com, secure.site). If an asset is loaded on an unauthorized domain, the vault blocks key delivery and instantly emails the owner." },
+    { q: "Is the video decryption process secure from DevTools inspectors?", a: "Yes. Key exchange uses RSA-OAEP and AES-CTR. Decrypted video segments are loaded directly into the browser's MediaSource engine or Origin Private File System (OPFS), leaving no trace in the network request logs." }
   ];
 
   return (
-    <>
-      <FontInjector />
-      <GlobalStyles />
-      <FilmGrain />
-      <Scanline />
-      {!isMobile && <CursorBlob />}
+    <div className="landing-root">
+      {/* Decorative Floating Glowing Blobs */}
+      <div className="glow-backdrop" />
+      <div className="glow-backdrop secondary-glow" />
 
-      <VerticalPerf side="left" />
-      <VerticalPerf side="right" />
+      {/* ── HERO SECTION ── */}
+      <header className="hero-section">
+        <div className="container hero-container">
+          <div className="badge-wrapper">
+            <span className="capsule-badge">For video creators, broadcasters, and agencies &gt;</span>
+          </div>
 
-      {/* ── Page wrapper: perf margin on desktop, none on mobile ── */}
-      <div className="page-body" style={{ position: "relative", zIndex: 2, minHeight: "100vh", background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+          <h1 className="hero-title">
+            Secure Your Video,<br />
+            Control the Rights.
+          </h1>
 
-        <HorizPerf position="top" />
+          <p className="hero-description">
+            Verify Flux connects your media assets, licensing keys, domain whitelists, and live playheads. It shows you who's watching, who's unauthorized, and what's actually secure. No more leaks.
+          </p>
 
-        {/* ── NAV ── */}
-        <header style={{
-          position: "sticky", top: 0, zIndex: 100,
-          background: scrolled ? "rgba(4,2,0,0.97)" : "transparent",
-          borderBottom: scrolled ? "1px solid rgba(245,166,35,0.1)" : "1px solid transparent",
-          backdropFilter: scrolled ? "blur(12px)" : "none",
-          WebkitBackdropFilter: scrolled ? "blur(12px)" : "none",
-          transition: "all 0.35s ease",
-        }}>
-          <div className="container" style={{
-            height: "56px", display: "flex",
-            alignItems: "center", justifyContent: "space-between",
-          }}>
-            {/* Logo */}
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, minWidth: 0 }}>
-              <IShield s={15} c={AMBER} />
-              <span className="logo1" style={{
-                fontFamily: FD, fontSize: "25px", fontWeight: 700,
-                color: CREAM, letterSpacing: "0.22em", textTransform: "uppercase",
-                whiteSpace: "nowrap",
-              }}>Evzones</span>
-              <span className="logo-subtitle" style={{
-                fontFamily: FM, fontSize: "11px", color: AMBER,
-                letterSpacing: "0.14em", textTransform: "uppercase",
-                padding: "2px 5px", border: "1px solid rgba(245,166,35,0.28)",
-                flexShrink: 0, whiteSpace: "nowrap",
-              }}>Protocol</span>
-            </div>
+          <div className="hero-actions">
+            <Link to="/login?tab=signup" className="waitlist-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '48px', padding: '0 32px', borderRadius: '30px' }}>
+              Get Started &gt;
+            </Link>
+            <button className="who-is-btn" onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>
+              Who is it for &gt;
+            </button>
+          </div>
 
-            {/* Right */}
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-              <div className="nav-counter" style={{
-                alignItems: "center", gap: "6px",
-                fontFamily: FM, fontSize: "13px",
-                color: "rgba(245,166,35,0.32)", letterSpacing: "0.12em",
-              }}>
-                <div style={{
-                  width: "7px", height: "7px", borderRadius: "50%",
-                  background: AMBER, animation: "blink 1.2s ease infinite", flexShrink: 0,
-                }} />
-                {String(frameCount).padStart(5, "0")}
+          <div className="waitlist-counter">
+            <span className="counter-dot" />
+            <span className="counter-num">{waitlistCount.toLocaleString()}</span> secure nodes protected
+          </div>
+
+          {/* Floating Interactive Cockpit Preview */}
+          <div className="cockpit-preview-wrapper">
+            <div className="cockpit-glow" />
+            <div className="cockpit-mock">
+              <div className="mock-header">
+                <div className="mock-dots"><span/><span/><span/></div>
+                <div className="mock-title">Verify Flux Cockpit</div>
               </div>
-              <Link className="console1" to="/login" style={{
-                display: "inline-flex", alignItems: "center", gap: "6px",
-                padding: "9px 15px",
-                border: "1px solid rgba(245,166,35,0.32)",
-                background: "rgba(245,166,35,0.06)",
-                fontFamily: FM, fontSize: "14px", fontWeight: 700,
-                letterSpacing: "0.14em", textTransform: "uppercase",
-                color: AMBER, textDecoration: "none",
-                WebkitTapHighlightColor: "transparent",
-                flexShrink: 0, whiteSpace: "nowrap",
-              }}>
-                Console <IArrow s={9} />
-              </Link>
-              <button
-                onClick={toggleTheme}
-                style={{
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '50%',
-                  width: '36px',
-                  height: '36px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  fontSize: '18px',
-                }}
-              >
-                {theme === 'light' ? '🌙' : '☀️'}
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <FilmStrip />
-        <TickerTape />
-
-        {/* ── HERO ── */}
-        <section className="hero-pad" style={{ position: "relative", overflow: "hidden" }}>
-          {/* Grid bg */}
-          <div style={{
-            position: "absolute", inset: 0, pointerEvents: "none",
-            backgroundImage: `linear-gradient(rgba(245,166,35,0.02) 1px, transparent 1px),
-                             linear-gradient(90deg, rgba(245,166,35,0.02) 1px, transparent 1px)`,
-            backgroundSize: "50px 50px",
-          }} />
-          {/* Radial glow */}
-          <div style={{
-            position: "absolute", inset: 0, pointerEvents: "none",
-            background: "radial-gradient(ellipse at 50% 75%, rgba(245,166,35,0.07) 0%, transparent 58%)",
-          }} />
-
-          <div className="container" style={{ position: "relative" }}>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.1 }}>
-
-              {/* Tag */}
-              <motion.div
-                initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.2 }}>
-                <div style={{
-                  display: "flex", alignItems: "center", gap: "7px",
-                  marginBottom: "11px", flexWrap: "wrap",
-                  fontFamily: FM, fontSize: "12px",
-                  color: AMBER_DIM, letterSpacing: "0.22em", textTransform: "uppercase",
-                  lineHeight: 1.8,
-                }}>
-                  <ILock s={8} c={AMBER_DIM} />
-                  <span>EVZONES PROTOCOL / SENTINEL v4.1 /</span>
-                  <span style={{ color: AMBER, animation: "blink 2.2s infinite" }}>ACTIVE</span>
+              <div className="mock-body">
+                <div className="mock-sidebar">
+                  <div className="sidebar-item active">📊 Cockpit</div>
+                  <div className="sidebar-item">🔑 Key Ring</div>
+                  <div className="sidebar-item">🎬 Video Vault</div>
+                  <div className="sidebar-item">🌐 Whitelists</div>
+                  <div className="sidebar-item">🚨 Security Alerts</div>
                 </div>
-              </motion.div>
-
-              {/* Headline */}
-              <motion.h1
-                initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.9, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                style={{
-                  fontFamily: FD, fontWeight: 700,
-                  fontSize: "clamp(25px, 9vw, 86px)",
-                  letterSpacing: "0.04em", lineHeight: 1.0,
-                  textTransform: "uppercase",
-                  wordBreak: "break-word", overflowWrap: "break-word",
-                  maxWidth: "880px",
-                }}>
-                <span style={{
-                  background: `linear-gradient(130deg, #fff 0%, ${AMBER} 48%, #ffe8aa 72%, ${AMBER} 100%)`,
-                  WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-                  backgroundClip: "text",
-                }}>
-                  Developing<br />The
-                </span>
-                <br />
-                <span style={{
-                  background: `linear-gradient(130deg, ${AMBER} 0%, #f5c842 42%, ${AMBER} 72%, #c8730a 100%)`,
-                  WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-                  backgroundClip: "text",
-                }}>
-                  Uncopyable
-                </span>
-              </motion.h1>
-
-              {/* Subhead */}
-              <motion.p
-                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.52 }}
-                style={{
-                  marginTop: "22px", fontFamily: FM, fontSize: "12px",
-                  color: "rgba(200,175,120,0.68)", lineHeight: 1.95,
-                  maxWidth: "460px", letterSpacing: "0.03em",
-                }}>
-                One HTML file holds your entire 10GB video — encrypted, self-playing,
-                and bandwidth-free. The viewer downloads once, and the vault holds the key.
-                No servers. No streaming bills.
-              </motion.p>
-
-              {/* Stats */}
-              <motion.div
-                className="stat-row"
-                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.64 }}
-                style={{ display: "flex", gap: "10px", marginTop: "30px" }}>
-                {[
-                  { val: "10GB+", lbl: "Per HTML File" },
-                  { val: "$0", lbl: "Monthly Bandwidth" },
-                  { val: "2B", lbl: "Gemma AI Guard" },
-                ].map(({ val, lbl }) => (
-                  <div key={val} className="stat-pill" style={{
-                    position: "relative", padding: "11px 16px",
-                    border: "1px solid rgba(245,166,35,0.2)",
-                    background: "rgba(245,166,35,0.04)",
-                    flex: "1 1 80px",
-                  }}>
-                    <CB color="rgba(245,166,35,0.26)" size={7} />
-                    <div style={{
-                      fontFamily: FD, fontSize: "clamp(15px,4vw,21px)", fontWeight: 700,
-                      color: AMBER, letterSpacing: "0.08em",
-                    }}>{val}</div>
-                    <div style={{
-                      fontFamily: FM, fontSize: "11px",
-                      color: AMBER_DIM, letterSpacing: "0.14em",
-                      textTransform: "uppercase", marginTop: "3px",
-                    }}>{lbl}</div>
+                <div className="mock-content">
+                  <div className="content-stats">
+                    <div className="stat-card">
+                      <span className="stat-label">Active Viewers</span>
+                      <span className="stat-value">1,248 <span className="stat-trend">+18%</span></span>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-label">Secure Transports</span>
+                      <span className="stat-value">99.98%</span>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-label">Blocked Attempts</span>
+                      <span className="stat-value" style={{ color: '#ef4444' }}>42</span>
+                    </div>
                   </div>
-                ))}
-              </motion.div>
-
-              {/* CTAs */}
-              <motion.div
-                className="cta-btns"
-                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, delay: 0.78 }}
-                style={{ marginTop: "32px", display: "flex", gap: "12px" }}>
-                <CTABtn to="/login" primary>Get Clearance</CTABtn>
-                <CTABtn to="/docs" primary={false}>View Demo</CTABtn>
-              </motion.div>
-
-            </motion.div>
-          </div>
-        </section>
-
-        <TickerTape />
-        <FilmStrip />
-
-        {/* ── NEGATIVE REEL ── */}
-        <section className="section-pad">
-          <div className="container">
-            <Reveal>
-              <div style={{ marginBottom: "40px" }}>
-                <div style={{
-                  fontFamily: FM, fontSize: "12px", color: AMBER,
-                  letterSpacing: "0.26em", textTransform: "uppercase",
-                  marginBottom: "11px",
-                  display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap",
-                }}>
-                  <div style={{ width: "24px", height: "1px", background: AMBER_DIM, flexShrink: 0 }} />
-                  The Negative Reel · Frame Archive
-                  <div className="section-divider" style={{ width: "24px", height: "1px", background: AMBER_DIM, flexShrink: 0 }} />
+                  <div className="mock-chart-container">
+                    <div className="chart-bar" style={{height: '40%'}}/>
+                    <div className="chart-bar" style={{height: '65%'}}/>
+                    <div className="chart-bar" style={{height: '50%'}}/>
+                    <div className="chart-bar" style={{height: '85%'}}/>
+                    <div className="chart-bar" style={{height: '70%'}}/>
+                    <div className="chart-bar" style={{height: '95%'}}/>
+                  </div>
                 </div>
-                <h2 style={{
-                  fontFamily: FD, fontSize: "clamp(18px,5.5vw,38px)", fontWeight: 700,
-                  color: CREAM, letterSpacing: "0.1em", textTransform: "uppercase",
-                  lineHeight: 1.1,
-                }}>
-                  Protocol&nbsp;<span style={{ color: AMBER }}>Layers.</span>
-                </h2>
               </div>
-            </Reveal>
-
-            <div className="features-grid" style={{ display: "grid", gap: "2px" }}>
-              {FEATURES.map((f, i) => (
-                <FilmFrame key={f.serial} {...f} index={i} />
-              ))}
             </div>
           </div>
-        </section>
+        </div>
+      </header>
 
-        <FilmStrip />
+      {/* ── HOW IT WORKS SECTION ── */}
+      <section id="how-it-works" className="how-it-works-section">
+        <div className="container">
+          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
+            <span className="capsule-badge blue-badge">Getting started</span>
+          </div>
 
-        {/* ── SENTINEL STACK ── */}
-        <section className="section-pad">
-          <div className="container">
-            <div className="sentinel-outer" style={{ display: "grid", gap: "48px", alignItems: "start" }}>
+          <h2 className="section-title">
+            Your first secure link is<br />five minutes away.
+          </h2>
+          <p className="section-subtitle">
+            Verify Flux is built to get you up and running fast. No long onboarding, no complicated setup.
+          </p>
 
-              {/* Left text */}
-              <Reveal>
-                <div>
-                  <div style={{
-                    fontFamily: FM, fontSize: "12px", color: AMBER,
-                    letterSpacing: "0.26em", textTransform: "uppercase",
-                    marginBottom: "11px",
-                    display: "flex", alignItems: "center", gap: "10px",
-                  }}>
-                    <div style={{ width: "20px", height: "1px", background: AMBER_DIM, flexShrink: 0 }} />
-                    Sentinel Stack
+          <div className="features-grid-custom">
+            {/* Card 1: Interactive Import */}
+            <div className="feature-card-custom">
+              <div className="card-visual card-import">
+                <div className="import-box">
+                  <div className="import-header">
+                    <span>Video Catalog</span>
+                    <button className="import-action-btn" onClick={handleImportMock} disabled={importing}>
+                      {importing ? "Processing..." : "+ Import"}
+                    </button>
                   </div>
-                  <h2 style={{
-                    fontFamily: FD, fontSize: "clamp(18px,5vw,34px)", fontWeight: 700,
-                    color: CREAM, letterSpacing: "0.08em", textTransform: "uppercase",
-                    lineHeight: 1.15, marginBottom: "18px",
-                  }}>
-                    Fully Client‑Side.<br />
-                    <span style={{ color: AMBER }}>You Own Your Data.</span>
-                  </h2>
-                  <p style={{
-                    fontFamily: FM, fontSize: "11px",
-                    color: "rgba(200,175,120,0.6)", lineHeight: 1.9,
-                    letterSpacing: "0.02em", maxWidth: "420px",
-                  }}>
-                    Everything runs inside your browser — FFmpeg.wasm for encryption,
-                    OPFS for storage, WebCrypto for decryption. The only server
-                    is a lightweight vault that stores keys (not videos).
-                  </p>
+                  <div className="import-list">
+                    {importedFiles.length === 0 && <span className="import-placeholder">No files imported yet. Click Import.</span>}
+                    {importedFiles.map((f, i) => (
+                      <div key={i} className="import-item">✓ {f}</div>
+                    ))}
+                    <div className="import-item dummy">Promo_Teaser_V2.mp4</div>
+                    <div className="import-item dummy">Interviews_Raw_Cut.mov</div>
+                  </div>
+                </div>
+              </div>
+              <h3 className="card-title">Bring your catalog with you</h3>
+              <p className="card-desc">Import your existing video catalog in one click. Drop in raw media files, segment them, and encrypt them locally in your browser instantly.</p>
+            </div>
 
-                  {/* Pipeline */}
-                  <div style={{ marginTop: "26px", display: "flex", gap: "10px", alignItems: "flex-start" }}>
-                    <div style={{
-                      width: "2px", minHeight: "40px",
-                      background: `linear-gradient(to bottom, ${AMBER}, transparent)`,
-                      flexShrink: 0, marginTop: "2px",
-                    }} />
-                    <div className="sentinel-pipeline" style={{
-                      fontFamily: FM, fontSize: "12px",
-                      color: AMBER_DIM, lineHeight: 2.1, letterSpacing: "0.06em",
-                    }}>
-                      Wasm Decode → WebGPU Render → OPFS Vault → RSA Token → Gemma Guard → Forensic Stamp → Session Destroy
+            {/* Card 2: Interactive Invoice/Token Generator */}
+            <div className="feature-card-custom">
+              <div className="card-visual card-invoice">
+                <div className="invoice-box">
+                  <div className="invoice-header">
+                    <span>Generate DRM Token</span>
+                    <span className="invoice-badge">2 min</span>
+                  </div>
+                  <div className="invoice-slider">
+                    <label>Payload size limit: <strong>{invoiceAmount} GB</strong></label>
+                    <input 
+                      type="range" 
+                      min="1" 
+                      max="100" 
+                      value={invoiceAmount} 
+                      onChange={e => setInvoiceAmount(e.target.value)} 
+                    />
+                  </div>
+                  <button className="invoice-btn" onClick={() => setInvoiceCreated(true)}>
+                    {invoiceCreated ? "DRM Token Issued ✓" : "Create Token"}
+                  </button>
+                </div>
+              </div>
+              <h3 className="card-title">Configure your vault rules</h3>
+              <p className="card-desc">Create beautiful secured tokens in under 2 minutes. Pick domain restrictions, add playhead pings, and set segment ciphers. No complex setup.</p>
+            </div>
+
+            {/* Card 3: Cockpit Chart mockup */}
+            <div className="feature-card-custom">
+              <div className="card-visual card-cockpit-alive">
+                <div className="cockpit-box">
+                  <div className="mini-chart">
+                    <svg viewBox="0 0 100 40" width="100%" height="100%">
+                      <path d="M 0 35 Q 20 20 40 28 T 80 10 T 100 5" fill="none" stroke="var(--accent)" strokeWidth="2" />
+                      <circle cx="80" cy="10" r="3" fill="var(--accent)" />
+                    </svg>
+                    <div className="mini-tooltip">
+                      <span className="tooltip-title">Unpaid Leaks</span>
+                      <span className="tooltip-val">0 / Blocked</span>
                     </div>
                   </div>
                 </div>
-              </Reveal>
-
-              {/* Right cards */}
-              <div className="sentinel-cards" style={{ display: "grid", gap: "2px" }}>
-                {SENTINEL_TECH.map((t, i) => (
-                  <SentinelCard key={t.label} {...t} delay={i * 0.06} />
-                ))}
               </div>
+              <h3 className="card-title">See your cockpit come alive</h3>
+              <p className="card-desc">Watch your analytics dashboard fill in from day one. Every handshake attempt, payment check, and geo-ip log updates instantly. Clarity from action one.</p>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <FilmStrip />
-
-        {/* ── CTA BANNER ── */}
-        <section className="cta-section-pad">
-          <div className="container">
-            <Reveal>
-              <div style={{
-                position: "relative", overflow: "hidden",
-                border: "1px solid rgba(245,166,35,0.18)",
-                background: "linear-gradient(160deg, #0d0700 0%, #070300 100%)",
-                padding: "clamp(32px,7vw,72px) clamp(18px,5vw,60px)",
-                textAlign: "center",
-                animation: "pulse-border 4s ease infinite",
-              }}>
-                <CB color="rgba(245,166,35,0.4)" size={14} />
-                <div style={{
-                  position: "absolute", inset: 0, pointerEvents: "none",
-                  background: "radial-gradient(ellipse at 50% 50%, rgba(245,166,35,0.07) 0%, transparent 62%)",
-                }} />
-                <div style={{
-                  position: "absolute", inset: 0, pointerEvents: "none",
-                  background: "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(245,166,35,0.011) 4px)",
-                }} />
-
-                <div style={{ position: "relative" }}>
-                  <div style={{
-                    fontFamily: FM, fontSize: "11px", color: AMBER,
-                    letterSpacing: "0.26em", textTransform: "uppercase",
-                    marginBottom: "14px",
-                  }}>
-                    Virtual Command Center · Clearance Required
+      {/* ── SMART INSIGHTS SECTION ── */}
+      <section className="smart-insights-section">
+        <div className="container">
+          <div className="insights-panel-box">
+            <div className="insights-text">
+              <span className="capsule-badge blue-badge mini-badge">Coming soon</span>
+              <h2 className="insights-title">Smart Insights.<br />Know what's playing.</h2>
+              <p className="insights-desc">
+                The patterns hiding in your video distribution, surfaced weekly. Which domains attempt bypass whitelists. Which sessions show suspicious headless browser activity. What's actually secure. The intelligence layer only a connected system can deliver.
+              </p>
+              <button className="insights-waitlist-btn" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Get Started &gt;</button>
+            </div>
+            <div className="insights-graphics">
+              <div className="insights-card-stack">
+                <div className="insight-card focus-card">
+                  <div className="insight-header">
+                    <span className="insight-alert-badge">Needs attention</span>
+                    <span className="insight-icon">ℹ️</span>
                   </div>
-                  <h2 style={{
-                    fontFamily: FD, fontSize: "clamp(20px,6vw,50px)", fontWeight: 700,
-                    color: CREAM, letterSpacing: "0.08em", textTransform: "uppercase",
-                    lineHeight: 1.1, marginBottom: "12px",
-                    textShadow: "0 0 80px rgba(245,166,35,0.18)",
-                  }}>
-                    Secure The<br /><span style={{ color: AMBER }}>Footage.</span>
-                  </h2>
-                  <p style={{
-                    fontFamily: FM, fontSize: "11px",
-                    color: "rgba(200,175,120,0.6)", lineHeight: 1.9,
-                    maxWidth: "380px", margin: "0 auto 28px", letterSpacing: "0.02em",
-                  }}>
-                    10GB assets. Single-file distribution. $0 bandwidth costs.
-                    Gemma 2B behavioral security. Deploy in minutes.
+                  <h4 className="insight-card-title">Acme's film preview logged 47 hours</h4>
+                  <p className="insight-card-desc">
+                    47 hours played. At the current whitelisted parameters, that's 60% above normal viewer consumption logs, indicating potential key sharing.
                   </p>
-                  <CTABtn to="/login" primary>Enter Sentinel Console</CTABtn>
+                  <div className="insight-tags">
+                    <span className="insight-tag">Acme</span>
+                    <span className="insight-tag">Whitelists</span>
+                    <span className="insight-tag">5h ago</span>
+                  </div>
+                  <button className="insight-action-link" onClick={() => alert("Drafting domain limit rule update...")}>Draft a revised domain limit rule</button>
                 </div>
+                <div className="insight-card shadow-card-1" />
+                <div className="insight-card shadow-card-2" />
               </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <FilmStrip />
-
-        {/* ── FOOTER ── */}
-        <footer style={{ borderTop: "1px solid rgba(65,38,5,0.3)" }}>
-          <div className="container footer-inner" style={{
-            paddingTop: "20px", paddingBottom: "20px",
-            display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px",
-          }}>
-            <div style={{
-              fontFamily: FM, fontSize: "11px",
-              color: "rgba(245,166,35,0.26)", letterSpacing: "0.13em", textTransform: "uppercase",
-            }}>
-              © 2026 Evzones Protocol · All Rights Reserved
-            </div>
-            <div className="footer-dots" style={{ display: "flex", gap: "4px" }}>
-              {[0, 1, 2, 3, 4].map(i => (
-                <div key={i} style={{
-                  width: "3px", height: "3px", borderRadius: "50%",
-                  background: i === 2 ? AMBER : "rgba(245,166,35,0.18)",
-                }} />
-              ))}
-            </div>
-            <div style={{
-              fontFamily: FM, fontSize: "11px",
-              color: "rgba(245,166,35,0.26)", letterSpacing: "0.13em", textTransform: "uppercase",
-            }}>
-              SENTINEL v4.1 · CLR-04
             </div>
           </div>
-        </footer>
+        </div>
+      </section>
 
-        <HorizPerf position="bottom" />
-      </div>
-    </>
+      {/* ── PRIVACY SECTOR ── */}
+      <section className="privacy-section" id="about">
+        <div className="container">
+          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
+            <span className="capsule-badge blue-badge">Privacy First</span>
+          </div>
+          <h2 className="section-title">Cryptographic Privacy.<br />By Design.</h2>
+          <p className="section-subtitle">
+            We believe your media should remain yours. Verify Flux is built on decentralized cryptographic handshakes that guarantee absolute visibility control without tracking content.
+          </p>
+          <div className="privacy-grid">
+            <div className="privacy-card">
+              <span className="privacy-icon">🛡️</span>
+              <h3 className="privacy-card-title">Zero Server Video Storage</h3>
+              <p className="privacy-card-desc">
+                We never store or stream your video file. The encrypted media body (the Brick) is hosted on your servers or distributed as a local file. Only the tiny 4KB metadata envelope (the Brain) lives in the vault.
+              </p>
+            </div>
+            <div className="privacy-card">
+              <span className="privacy-icon">💻</span>
+              <h3 className="privacy-card-title">100% In-Browser Ingestion</h3>
+              <p className="privacy-card-desc">
+                Slicing, segmenting, and AES-256 key generation happen entirely client-side using WebAssembly and FFmpeg.wasm. Your raw, unencrypted video data never touches our network.
+              </p>
+            </div>
+            <div className="privacy-card">
+              <span className="privacy-icon">🔒</span>
+              <h3 className="privacy-card-title">OPFS Sandbox Playback</h3>
+              <p className="privacy-card-desc">
+                Decrypted chunks are streamed directly into the browser's sandboxed Origin Private File System (OPFS). This isolates media bytes in a secure partition, invisible to DevTools inspectors.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── PRICING SECTION ── */}
+      <section className="pricing-section" id="pricing">
+        <div className="container">
+          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
+            <span className="capsule-badge">Pricing Plans</span>
+          </div>
+          <h2 className="section-title">Simple. Transparent.</h2>
+          <p className="section-subtitle">Select the clearance level that matches your media catalog scale:</p>
+
+          <div className="pricing-grid-custom">
+            {/* Free Plan */}
+            <div className="price-card">
+              <span className="plan-name">Free</span>
+              <div className="plan-price">
+                <span className="price-amount">$0</span>
+                <span className="price-period">/forever</span>
+              </div>
+              <p className="plan-desc">For indie creators protecting standalone files.</p>
+              <ul className="plan-features-list">
+                <li>✓ Max 500MB video file size</li>
+                <li>✓ Store up to 5 secure assets</li>
+                <li>✓ Single domain whitelist lock</li>
+                <li>✓ Standalone HTML compilation</li>
+                <li>✓ Manual global kill switch</li>
+              </ul>
+              <Link to="/login?tab=signup" className="plan-cta-btn">Get Started</Link>
+            </div>
+
+            {/* Pro Plan */}
+            <div className="price-card popular">
+              <div className="popular-badge">Most Popular</div>
+              <span className="plan-name">Pro</span>
+              <div className="plan-price">
+                <span className="price-amount">$20</span>
+                <span className="price-period">/month</span>
+              </div>
+              <p className="plan-desc">For professional studios distributing high-definition assets.</p>
+              <ul className="plan-features-list">
+                <li>✓ Max 10GB video file size (OPFS)</li>
+                <li>✓ Unlimited secured assets</li>
+                <li>✓ Multiple allowed domain whitelists</li>
+                <li>✓ Real-time playhead heartbeats</li>
+                <li>✓ Sentinel email alerts (Resend API)</li>
+                <li>✓ Live World Map geo pings</li>
+              </ul>
+              <Link to="/login?tab=signup" className="plan-cta-btn highlight">Get Started</Link>
+            </div>
+
+            {/* Enterprise Plan */}
+            <div className="price-card">
+              <span className="plan-name">Enterprise</span>
+              <div className="plan-price">
+                <span className="price-amount">Custom</span>
+                <span className="price-period">/bespoke</span>
+              </div>
+              <p className="plan-desc">For broadcasters requiring custom vault infrastructure.</p>
+              <ul className="plan-features-list">
+                <li>✓ Unlimited file sizes</li>
+                <li>✓ Dedicated vault instances</li>
+                <li>✓ Custom domain unlock API endpoints</li>
+                <li>✓ SSO & SAML access controls</li>
+                <li>✓ 24/7 dedicated support & SLA contract</li>
+              </ul>
+              <Link to="/login?tab=signup" className="plan-cta-btn">Get Started</Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── INTERACTIVE FAQ SECTION ── */}
+      <section className="faq-section">
+        <div className="container faq-container">
+          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
+            <span className="capsule-badge">FAQs</span>
+          </div>
+          <h2 className="section-title">Totally fair to ask.</h2>
+          <p className="section-subtitle">Answers to common questions on our upcoming launch:</p>
+
+          <div className="faq-accordion-wrapper">
+            {FAQS.map((faq, idx) => {
+              const isOpen = activeFaq === idx;
+              return (
+                <div key={idx} className={`faq-item ${isOpen ? 'open' : ''}`}>
+                  <button className="faq-header" onClick={() => toggleFaq(idx)}>
+                    <span className="faq-question">{faq.q}</span>
+                    <span className="faq-toggle-icon">{isOpen ? "−" : "+"}</span>
+                  </button>
+                  <div className={`faq-body ${isOpen ? 'show' : ''}`}>
+                    <p className="faq-answer">{faq.a}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CONTACT SECTION ── */}
+      <section className="contact-section" id="contact">
+        <div className="container">
+          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
+            <span className="capsule-badge">Get In Touch</span>
+          </div>
+          <h2 className="section-title">Connect with Our Vault Team.</h2>
+          <p className="section-subtitle">
+            Need custom endpoints, high-volume key handshakes, or enterprise licensing? Let's secure your catalogue.
+          </p>
+          <div style={{ maxWidth: '500px', margin: '0 auto', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '24px', padding: '32px', textAlign: 'left' }}>
+            <form onSubmit={e => { e.preventDefault(); alert("Secure signal sent! Our vault operators will respond within 4 hours."); }}>
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>Your Email</label>
+                <input required type="email" placeholder="email@domain.com" style={{ width: '100%', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '30px', padding: '11px 18px', color: 'var(--text-primary)', outline: 'none' }} />
+              </div>
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>Message</label>
+                <textarea required rows="4" placeholder="Describe your vault infrastructure needs..." style={{ width: '100%', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '16px', padding: '12px 18px', color: 'var(--text-primary)', outline: 'none', resize: 'none', fontFamily: 'inherit' }} />
+              </div>
+              <button type="submit" style={{ width: '100%', padding: '14px', borderRadius: '30px', border: 'none', background: 'var(--accent)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px var(--accent-soft)' }}>
+                Send Secure Message
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* ── FOOTER ── */}
+      <footer className="footer-landing">
+        <div className="container footer-inner-landing">
+          <div className="footer-logo-landing">
+            <svg width="24" height="18" viewBox="0 0 28 20" fill="none">
+              <rect x="0" y="4" width="16" height="12" rx="6" fill="var(--text-muted)" opacity="0.6"/>
+              <rect x="10" y="2" width="18" height="14" rx="7" fill="var(--text-muted)"/>
+            </svg>
+            <span>Verify Flux Protocol</span>
+          </div>
+          <div className="footer-links-landing">
+            <a href="#about" onClick={() => scrollTo('about')}>About</a>
+            <a href="#how-it-works" onClick={() => scrollTo('how-it-works')}>How it works</a>
+            <a href="#pricing" onClick={() => scrollTo('pricing')}>Pricing</a>
+            <a href="#contact" onClick={() => scrollTo('contact')}>Contact</a>
+            <Link to="/login">Console Login</Link>
+          </div>
+          <p className="footer-copy-landing">© {new Date().getFullYear()} Verify Flux. All rights reserved.</p>
+        </div>
+      </footer>
+
+      {/* Scoped CSS styling for Landing Page Visual Makeover */}
+      <style>{`
+        .landing-root {
+          background: var(--bg-primary);
+          color: var(--text-primary);
+          position: relative;
+          overflow: hidden;
+        }
+
+        .glow-backdrop {
+          position: absolute;
+          top: -250px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 850px;
+          height: 550px;
+          background: radial-gradient(circle, var(--glow-color) 0%, transparent 70%);
+          filter: blur(120px);
+          pointer-events: none;
+          z-index: 0;
+        }
+        .secondary-glow {
+          top: 1500px;
+          left: 10%;
+          width: 600px;
+          height: 600px;
+          opacity: 0.5;
+        }
+
+        .container {
+          max-width: 1000px;
+          margin: 0 auto;
+          padding: 0 24px;
+        }
+
+        /* ── Hero ── */
+        .hero-section {
+          padding: 160px 0 100px;
+          text-align: center;
+          position: relative;
+          z-index: 1;
+        }
+        .badge-wrapper {
+          display: flex;
+          justify-content: center;
+          margin-bottom: 24px;
+        }
+        .capsule-badge {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          color: var(--text-secondary);
+          padding: 6px 16px;
+          border-radius: 20px;
+          font-size: 0.8rem;
+          font-weight: 700;
+        }
+        .blue-badge {
+          background: var(--accent-soft);
+          border-color: rgba(0, 98, 255, 0.2);
+          color: var(--accent);
+        }
+        .hero-title {
+          font-family: var(--font-display);
+          font-size: clamp(3rem, 7vw, 5.5rem);
+          font-weight: 800;
+          line-height: 1.05;
+          letter-spacing: -2px;
+          color: var(--text-primary);
+          margin-bottom: 24px;
+        }
+        .hero-description {
+          font-size: clamp(1rem, 2.5vw, 1.25rem);
+          line-height: 1.7;
+          color: var(--text-secondary);
+          max-width: 680px;
+          margin: 0 auto 40px;
+          font-weight: 500;
+        }
+        .hero-actions {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          margin-bottom: 32px;
+        }
+        .waitlist-form {
+          display: flex;
+          gap: 8px;
+          background: var(--bg-elevated);
+          padding: 6px;
+          border-radius: 40px;
+          border: 1px solid var(--border);
+          box-shadow: var(--shadow-sm);
+        }
+        .waitlist-input {
+          border: none;
+          outline: none;
+          background: transparent;
+          color: var(--text-primary);
+          font-family: var(--font-sans);
+          padding: 10px 20px;
+          font-size: 0.95rem;
+          min-width: 200px;
+        }
+        .waitlist-btn {
+          background: var(--accent);
+          color: #fff;
+          border: none;
+          outline: none;
+          padding: 12px 24px;
+          border-radius: 30px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: var(--transition);
+          font-family: var(--font-sans);
+        }
+        .waitlist-btn:hover {
+          background: var(--accent-hover);
+          box-shadow: 0 4px 15px var(--accent-soft);
+        }
+        .who-is-btn {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          color: var(--text-primary);
+          padding: 18px 28px;
+          border-radius: 40px;
+          font-weight: 700;
+          font-size: 0.95rem;
+          cursor: pointer;
+          transition: var(--transition);
+          font-family: var(--font-sans);
+        }
+        .who-is-btn:hover {
+          background: var(--bg-secondary);
+        }
+        .waitlist-counter {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-family: var(--font-sans);
+          font-size: 0.85rem;
+          color: var(--text-secondary);
+          margin-top: 12px;
+        }
+        .counter-dot {
+          width: 8px; height: 8px;
+          border-radius: 50%;
+          background: var(--accent);
+          box-shadow: 0 0 8px var(--accent);
+          animation: pulse 1.5s infinite;
+        }
+        .counter-num {
+          font-weight: 800;
+          color: var(--text-primary);
+        }
+
+        /* Cockpit Mockup Preview */
+        .cockpit-preview-wrapper {
+          margin-top: 80px;
+          position: relative;
+          max-width: 880px;
+          margin-left: auto;
+          margin-right: auto;
+          perspective: 1200px;
+        }
+        .cockpit-glow {
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(circle, var(--accent-soft) 0%, transparent 80%);
+          filter: blur(40px);
+          z-index: 0;
+        }
+        .cockpit-mock {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 16px;
+          box-shadow: var(--shadow-lg);
+          overflow: hidden;
+          z-index: 1;
+          position: relative;
+          text-align: left;
+        }
+        .mock-header {
+          background: var(--bg-primary);
+          border-bottom: 1px solid var(--border);
+          padding: 12px 20px;
+          display: flex;
+          align-items: center;
+          gap: 16px;
+        }
+        .mock-dots {
+          display: flex;
+          gap: 6px;
+        }
+        .mock-dots span {
+          width: 10px; height: 10px;
+          border-radius: 50%;
+          background: var(--border);
+        }
+        .mock-title {
+          font-family: var(--font-mono);
+          font-size: 0.75rem;
+          color: var(--text-muted);
+        }
+        .mock-body {
+          display: flex;
+          height: 320px;
+        }
+        .mock-sidebar {
+          width: 160px;
+          border-right: 1px solid var(--border);
+          background: var(--bg-primary);
+          padding: 16px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .sidebar-item {
+          font-size: 0.8rem;
+          color: var(--text-secondary);
+          padding: 6px 10px;
+          border-radius: 6px;
+          cursor: pointer;
+        }
+        .sidebar-item.active {
+          background: var(--bg-surface);
+          color: var(--text-primary);
+          font-weight: 700;
+        }
+        .mock-content {
+          flex: 1;
+          padding: 24px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+        .content-stats {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 16px;
+        }
+        .stat-card {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          padding: 12px;
+          border-radius: 8px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .stat-label {
+          font-size: 0.7rem;
+          color: var(--text-muted);
+          text-transform: uppercase;
+        }
+        .stat-value {
+          font-size: 1.1rem;
+          font-weight: 800;
+          color: var(--text-primary);
+        }
+        .stat-trend {
+          font-size: 0.7rem;
+          color: #10b981;
+          font-weight: 700;
+        }
+        .mock-chart-container {
+          height: 120px;
+          border-top: 1px solid var(--border);
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          padding-top: 20px;
+          gap: 12px;
+        }
+        .chart-bar {
+          flex: 1;
+          background: var(--accent-soft);
+          border-top: 2px solid var(--accent);
+          border-radius: 4px 4px 0 0;
+          min-height: 20px;
+        }
+
+        /* ── Sections Common ── */
+        .how-it-works-section, .faq-section {
+          padding: 100px 0;
+          border-top: 1px solid var(--border);
+        }
+        .section-title {
+          font-family: var(--font-display);
+          font-size: clamp(2rem, 5vw, 3.2rem);
+          font-weight: 800;
+          line-height: 1.15;
+          letter-spacing: -1px;
+          text-align: center;
+          margin: 24px 0 16px;
+          color: var(--text-primary);
+        }
+        .section-subtitle {
+          font-size: 1.1rem;
+          color: var(--text-secondary);
+          text-align: center;
+          max-width: 580px;
+          margin: 0 auto 60px;
+        }
+
+        /* Features grid */
+        .features-grid-custom {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          gap: 32px;
+        }
+        .feature-card-custom {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 20px;
+          padding: 28px;
+          display: flex;
+          flex-direction: column;
+          transition: var(--transition);
+        }
+        .feature-card-custom:hover {
+          transform: translateY(-4px);
+          box-shadow: var(--shadow-lg);
+          border-color: rgba(0, 98, 255, 0.2);
+        }
+        .card-visual {
+          height: 160px;
+          background: linear-gradient(to bottom, var(--bg-primary) 0%, var(--bg-surface) 100%);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          margin-bottom: 24px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          overflow: hidden;
+          padding: 16px;
+        }
+        .card-title {
+          font-family: var(--font-display);
+          font-size: 1.3rem;
+          font-weight: 700;
+          color: var(--text-primary);
+          margin-bottom: 12px;
+        }
+        .card-desc {
+          font-size: 0.9rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+        }
+
+        /* Visual Box layouts */
+        .import-box, .invoice-box, .cockpit-box {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          width: 100%;
+          height: 100%;
+          padding: 12px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          box-shadow: var(--shadow-sm);
+        }
+        .import-header, .invoice-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 0.75rem;
+          font-weight: 700;
+          font-family: var(--font-mono);
+          color: var(--text-muted);
+        }
+        .import-action-btn {
+          background: var(--accent);
+          color: white;
+          border: none;
+          padding: 4px 10px;
+          border-radius: 10px;
+          font-size: 0.65rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .import-list {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          margin-top: 8px;
+          text-align: left;
+        }
+        .import-placeholder {
+          font-size: 0.65rem;
+          color: var(--text-muted);
+        }
+        .import-item {
+          font-size: 0.65rem;
+          color: #10b981;
+          font-weight: 600;
+        }
+        .import-item.dummy {
+          color: var(--text-muted);
+          opacity: 0.5;
+        }
+        .invoice-badge {
+          background: var(--accent-soft);
+          color: var(--accent);
+          padding: 2px 6px;
+          border-radius: 10px;
+          font-size: 0.6rem;
+        }
+        .invoice-slider {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          margin: 8px 0;
+          font-size: 0.7rem;
+        }
+        .invoice-slider input {
+          width: 100%;
+        }
+        .invoice-btn {
+          background: var(--accent);
+          color: white;
+          border: none;
+          padding: 8px;
+          border-radius: 20px;
+          font-size: 0.7rem;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .mini-chart {
+          position: relative;
+          width: 100%;
+          height: 100%;
+        }
+        .mini-tooltip {
+          position: absolute;
+          top: 10px; left: 10px;
+          background: var(--accent);
+          color: white;
+          padding: 6px 10px;
+          border-radius: 8px;
+          display: flex;
+          flex-direction: column;
+          box-shadow: var(--shadow-sm);
+        }
+        .tooltip-title {
+          font-size: 0.55rem;
+          opacity: 0.8;
+          text-transform: uppercase;
+        }
+        .tooltip-val {
+          font-size: 0.75rem;
+          font-weight: 800;
+        }
+
+        /* ── Smart Insights ── */
+        .smart-insights-section {
+          padding: 100px 0;
+          border-top: 1px solid var(--border);
+        }
+        .insights-panel-box {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 24px;
+          padding: 60px;
+          display: grid;
+          grid-template-columns: 1.2fr 1fr;
+          gap: 60px;
+          align-items: center;
+          box-shadow: var(--shadow-sm);
+        }
+        .insights-text {
+          text-align: left;
+        }
+        .mini-badge {
+          display: inline-block;
+          margin-bottom: 16px;
+        }
+        .insights-title {
+          font-family: var(--font-display);
+          font-size: clamp(2rem, 4vw, 3rem);
+          font-weight: 800;
+          line-height: 1.15;
+          letter-spacing: -1.5px;
+          color: var(--text-primary);
+          margin-bottom: 20px;
+        }
+        .insights-desc {
+          font-size: 1rem;
+          line-height: 1.7;
+          color: var(--text-secondary);
+          margin-bottom: 32px;
+        }
+        .insights-waitlist-btn {
+          background: var(--accent);
+          color: white;
+          border: none;
+          padding: 14px 28px;
+          border-radius: 30px;
+          font-weight: 700;
+          font-size: 0.9rem;
+          cursor: pointer;
+          box-shadow: var(--shadow-sm);
+        }
+        .insights-waitlist-btn:hover {
+          background: var(--accent-hover);
+        }
+        .insights-graphics {
+          display: flex;
+          justify-content: center;
+          position: relative;
+        }
+        .insights-card-stack {
+          position: relative;
+          width: 320px;
+          height: 240px;
+        }
+        .insight-card {
+          position: absolute;
+          border-radius: 16px;
+          border: 1px solid var(--border);
+          box-shadow: var(--shadow-md);
+        }
+        .focus-card {
+          top: 0; left: 0;
+          width: 100%;
+          background: var(--bg-primary);
+          padding: 24px;
+          z-index: 3;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .insight-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        .insight-alert-badge {
+          background: rgba(239, 68, 68, 0.08);
+          border: 1px solid rgba(239, 68, 68, 0.2);
+          color: #ef4444;
+          padding: 2px 10px;
+          border-radius: 12px;
+          font-size: 0.65rem;
+          font-weight: 700;
+          text-transform: uppercase;
+        }
+        .insight-card-title {
+          font-size: 1rem;
+          font-weight: 700;
+          color: var(--text-primary);
+        }
+        .insight-card-desc {
+          font-size: 0.8rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+        }
+        .insight-tags {
+          display: flex;
+          gap: 6px;
+        }
+        .insight-tag {
+          background: var(--bg-surface);
+          border: 1px solid var(--border);
+          color: var(--text-secondary);
+          padding: 2px 8px;
+          border-radius: 6px;
+          font-size: 0.65rem;
+          font-weight: 600;
+        }
+        .insight-action-link {
+          background: none;
+          border: none;
+          color: var(--accent);
+          font-family: var(--font-sans);
+          font-weight: 700;
+          font-size: 0.8rem;
+          text-align: left;
+          cursor: pointer;
+          padding: 0;
+        }
+        .shadow-card-1 {
+          top: 10px; left: 10px;
+          width: 100%; height: 95%;
+          background: var(--bg-primary);
+          opacity: 0.6;
+          z-index: 2;
+        }
+        .shadow-card-2 {
+          top: 20px; left: 20px;
+          width: 100%; height: 90%;
+          background: var(--bg-primary);
+          opacity: 0.3;
+          z-index: 1;
+        }
+
+        /* ── Accordion FAQ ── */
+        .faq-accordion-wrapper {
+          max-width: 640px;
+          margin: 40px auto 0;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .faq-item {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          overflow: hidden;
+          transition: var(--transition);
+        }
+        .faq-item.open {
+          border-color: var(--accent);
+        }
+        .faq-header {
+          width: 100%;
+          background: none;
+          border: none;
+          outline: none;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 20px 24px;
+          cursor: pointer;
+          text-align: left;
+        }
+        .faq-question {
+          font-family: var(--font-sans);
+          font-size: 1rem;
+          font-weight: 700;
+          color: var(--text-primary);
+        }
+        .faq-toggle-icon {
+          color: var(--accent);
+          font-size: 1.4rem;
+          font-weight: 400;
+          margin-left: 12px;
+        }
+        .faq-body {
+          max-height: 0;
+          overflow: hidden;
+          transition: max-height 0.3s ease-out;
+        }
+        .faq-body.show {
+          max-height: 200px;
+        }
+        .faq-answer {
+          padding: 0 24px 24px;
+          font-size: 0.95rem;
+          line-height: 1.7;
+          color: var(--text-secondary);
+        }
+
+        /* ── Footer ── */
+        .footer-landing {
+          border-top: 1px solid var(--border);
+          padding: 60px 0 40px;
+          background: var(--bg-secondary);
+          text-align: center;
+        }
+        .footer-inner-landing {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 20px;
+        }
+        .footer-logo-landing {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 0.95rem;
+          font-weight: 800;
+          color: var(--text-primary);
+        }
+        .footer-links-landing {
+          display: flex;
+          gap: 24px;
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .footer-links-landing a {
+          color: var(--text-secondary);
+          text-decoration: none;
+          font-size: 0.9rem;
+          font-weight: 600;
+        }
+        .footer-links-landing a:hover {
+          color: var(--text-primary);
+        }
+        .footer-copy-landing {
+          font-size: 0.8rem;
+          color: var(--text-muted);
+        }
+
+        /* ── Contact Section ── */
+        .contact-section {
+          padding: 100px 0;
+          border-top: 1px solid var(--border);
+          text-align: center;
+        }
+
+        /* ── Privacy Section ── */
+        .privacy-section {
+          padding: 100px 0;
+          border-top: 1px solid var(--border);
+          text-align: center;
+        }
+        .privacy-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          gap: 32px;
+          margin-top: 48px;
+        }
+        .privacy-card {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 20px;
+          padding: 32px 24px;
+          transition: var(--transition);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 12px;
+        }
+        .privacy-card:hover {
+          transform: translateY(-4px);
+          box-shadow: var(--shadow-lg);
+          border-color: rgba(0, 98, 255, 0.2);
+        }
+        .privacy-icon {
+          font-size: 2.2rem;
+        }
+        .privacy-card-title {
+          font-family: var(--font-display);
+          font-size: 1.2rem;
+          font-weight: 700;
+          color: var(--text-primary);
+        }
+        .privacy-card-desc {
+          font-size: 0.9rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+        }
+
+        /* ── Pricing Section ── */
+        .pricing-section {
+          padding: 100px 0;
+          border-top: 1px solid var(--border);
+          text-align: center;
+        }
+        .pricing-grid-custom {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+          gap: 32px;
+          margin-top: 48px;
+          align-items: stretch;
+        }
+        .price-card {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 24px;
+          padding: 40px 28px;
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          transition: var(--transition);
+          text-align: left;
+        }
+        .price-card:hover {
+          transform: translateY(-4px);
+          box-shadow: var(--shadow-lg);
+        }
+        .price-card.popular {
+          border-color: var(--accent);
+          background: var(--bg-primary);
+          box-shadow: var(--shadow-md);
+        }
+        .popular-badge {
+          position: absolute;
+          top: -12px;
+          left: 50%;
+          transform: translateX(-50%);
+          background: var(--accent);
+          color: white;
+          font-size: 0.7rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 1px;
+          padding: 4px 12px;
+          border-radius: 20px;
+        }
+        .plan-name {
+          font-family: var(--font-mono);
+          font-size: 0.75rem;
+          font-weight: 700;
+          color: var(--text-muted);
+          text-transform: uppercase;
+          letter-spacing: 1.5px;
+          margin-bottom: 16px;
+          display: block;
+        }
+        .plan-price {
+          display: flex;
+          align-items: baseline;
+          gap: 4px;
+          margin-bottom: 16px;
+        }
+        .price-amount {
+          font-family: var(--font-display);
+          font-size: 3rem;
+          font-weight: 800;
+          color: var(--text-primary);
+        }
+        .price-period {
+          font-size: 0.9rem;
+          color: var(--text-muted);
+          font-weight: 600;
+        }
+        .plan-desc {
+          font-size: 0.9rem;
+          color: var(--text-secondary);
+          line-height: 1.5;
+          margin-bottom: 28px;
+          min-height: 42px;
+        }
+        .plan-features-list {
+          list-style: none;
+          padding: 0;
+          margin: 0 0 36px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          flex-grow: 1;
+        }
+        .plan-features-list li {
+          font-size: 0.88rem;
+          color: var(--text-secondary);
+          font-weight: 500;
+        }
+        .plan-cta-btn {
+          display: block;
+          text-align: center;
+          background: var(--bg-surface);
+          border: 1px solid var(--border);
+          color: var(--text-primary);
+          padding: 12px;
+          border-radius: 30px;
+          font-size: 0.88rem;
+          font-weight: 700;
+          text-decoration: none;
+          transition: var(--transition);
+        }
+        .plan-cta-btn:hover {
+          background: var(--border);
+        }
+        .plan-cta-btn.highlight {
+          background: var(--accent);
+          color: white;
+          border: none;
+          box-shadow: 0 4px 12px var(--accent-soft);
+        }
+        .plan-cta-btn.highlight:hover {
+          background: var(--accent-hover);
+        }
+
+        @media (max-width: 900px) {
+          .insights-panel-box {
+            grid-template-columns: 1fr;
+            padding: 32px;
+            gap: 40px;
+          }
+          .insights-graphics {
+            justify-content: center;
+          }
+        }
+      `}</style>
+    </div>
   );
 }
