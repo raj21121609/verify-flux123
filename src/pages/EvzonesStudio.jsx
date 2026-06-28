@@ -1,5 +1,6 @@
 // src/pages/EvzonesStudio.jsx
 import React, { useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { processEvzonesVideo, generateSmartAsset } from '../utils/evzonesEngine';
 import { useAuth } from '../context/AuthContext';
 
@@ -53,8 +54,11 @@ function ProgressBar({ pct, label }) {
 export default function EvzonesStudio() {
   const { user } = useAuth();
   const email = user?.email || '';
+  const navigate = useNavigate();
 
   const [file, setFile] = useState(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradeModalMsg, setUpgradeModalMsg] = useState('');
   const [whitelist, setWhitelist] = useState('');
   const [phase, setPhase] = useState('idle');   // idle | processing | ready | error
   const [progress, setProgress] = useState({ pct: 0, label: '' });
@@ -93,7 +97,12 @@ export default function EvzonesStudio() {
 
       if (!saveRes.ok) {
         const errBody = await saveRes.json().catch(() => ({}));
-        throw new Error(`Save failed: ${saveRes.status} — ${errBody.error || saveRes.statusText}`);
+        if (errBody.error === 'limit_reached') {
+          setUpgradeModalMsg(errBody.message);
+          setShowUpgradeModal(true);
+          throw new Error(errBody.message);
+        }
+        throw new Error(`Save failed: ${saveRes.status} — ${errBody.error || errBody.message || saveRes.statusText}`);
       }
 
       const { assetID, ingestToken } = await saveRes.json();
@@ -719,7 +728,120 @@ export default function EvzonesStudio() {
         .ev-download-btn:hover {
           background: #059669;
         }
+
+        /* Upgrade Modal specifically */
+        .ev-upgrade-modal-card {
+          background: var(--bg-secondary);
+          border: 1px solid var(--border);
+          border-radius: 24px;
+          width: 100%;
+          max-width: 440px;
+          padding: 32px;
+          box-shadow: var(--shadow-lg);
+          animation: modalSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          text-align: center;
+        }
+
+        .ev-upgrade-modal-content {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+        }
+
+        .ev-upgrade-modal-icon {
+          font-size: 3.5rem;
+          margin-bottom: 8px;
+        }
+
+        .ev-upgrade-modal-title {
+          font-family: var(--font-display);
+          font-size: 1.75rem;
+          font-weight: 800;
+          margin: 0;
+        }
+
+        .ev-upgrade-modal-text {
+          font-size: 0.95rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+          margin: 0 0 12px;
+        }
+
+        .ev-upgrade-modal-actions {
+          display: flex;
+          gap: 12px;
+          width: 100%;
+        }
+
+        .ev-upgrade-modal-btn {
+          flex: 1;
+          padding: 12px 20px;
+          border-radius: 30px;
+          font-family: var(--font-sans);
+          font-weight: 700;
+          font-size: 0.85rem;
+          cursor: pointer;
+          transition: var(--transition);
+        }
+
+        .ev-upgrade-modal-btn.cancel {
+          background: transparent;
+          border: 1px solid var(--border);
+          color: var(--text-secondary);
+        }
+
+        .ev-upgrade-modal-btn.cancel:hover {
+          background: var(--bg-surface);
+          color: var(--text-primary);
+        }
+
+        .ev-upgrade-modal-btn.upgrade {
+          background: var(--accent);
+          border: none;
+          color: white;
+          box-shadow: 0 4px 12px var(--accent-soft);
+        }
+
+        .ev-upgrade-modal-btn.upgrade:hover {
+          background: var(--accent-hover);
+        }
       `}</style>
+
+      {/* Upgrade Modal */}
+      {showUpgradeModal && (
+        <div className="ev-modal-overlay" onClick={() => setShowUpgradeModal(false)}>
+          <div className="ev-upgrade-modal-card" onClick={e => e.stopPropagation()}>
+            <div style={{ textAlign: 'right' }}>
+              <button className="ev-modal-close-btn" onClick={() => setShowUpgradeModal(false)}>✕</button>
+            </div>
+            <div className="ev-upgrade-modal-content">
+              <span className="ev-upgrade-modal-icon">🔒</span>
+              <h2 className="ev-upgrade-modal-title">Limit Reached</h2>
+              <p className="ev-upgrade-modal-text">
+                {upgradeModalMsg || 'You have used your 1 free video conversion. Upgrade to Pro Creator to secure unlimited videos.'}
+              </p>
+              <div className="ev-upgrade-modal-actions">
+                <button 
+                  className="ev-upgrade-modal-btn cancel" 
+                  onClick={() => setShowUpgradeModal(false)}
+                >
+                  Maybe Later
+                </button>
+                <button 
+                  className="ev-upgrade-modal-btn upgrade" 
+                  onClick={() => {
+                    setShowUpgradeModal(false);
+                    navigate('/app/upgrade');
+                  }}
+                >
+                  Upgrade Now ✨
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

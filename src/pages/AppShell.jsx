@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import EvzonesStudio from './EvzonesStudio';
 import Dashboard from './Dashboard';
+import PricingPage from './PricingPage';
 
 function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
@@ -135,6 +136,7 @@ export default function AppShell() {
           <nav style={{ display: 'flex', gap: '4px' }}>
             {navLink('/studio', 'Studio')}
             {navLink('/dashboard', 'Dashboard')}
+            {navLink('/upgrade', 'Upgrade ✨')}
           </nav>
 
           {/* User area */}
@@ -250,6 +252,7 @@ export default function AppShell() {
           >
             {navLink('/studio', 'Studio')}
             {navLink('/dashboard', 'Dashboard')}
+            {navLink('/upgrade', 'Upgrade ✨')}
             <div style={{ height: '1px', background: 'var(--border)', margin: '8px 0' }} />
             <button
               onClick={handleSignOut}
@@ -275,6 +278,7 @@ export default function AppShell() {
         <Route path="/" element={<EvzonesStudio />} />
         <Route path="/studio" element={<EvzonesStudio />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/upgrade" element={<PricingPage />} />
       </Routes>
 
       <style>

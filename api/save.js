@@ -61,6 +61,47 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Missing required fields: brain, email, fileName' });
         }
 
+        // Enforce subscription limit (1 free video conversion limit)
+        const { count: assetCount, error: countErr } = await supabase
+            .from('assets')
+            .select('id', { count: 'exact', head: true })
+            .eq('owner_email', email);
+
+        if (countErr) {
+            console.error('Asset count query error:', countErr);
+            return res.status(500).json({ error: 'Database check failed' });
+        }
+
+        if (assetCount !== null && assetCount >= 1) {
+            // Check if user has an active subscription in subscriptions table
+            const { data: sub, error: subErr } = await supabase
+                .from('subscriptions')
+                .select('status')
+                .eq('email', email)
+                .eq('status', 'active')
+                .maybeSingle();
+
+            if (subErr) {
+                // If table doesn't exist or other DB errors occur, log it
+                console.error('Subscription check error:', subErr);
+                // Note: We also check if the error is due to missing table so we can suggest migration
+                if (subErr.code === '42P01') {
+                    return res.status(500).json({
+                        error: 'database_migration_required',
+                        message: 'Database migration required: Please create the subscriptions table in Supabase SQL editor.'
+                    });
+                }
+                return res.status(500).json({ error: 'Subscription check failed' });
+            }
+
+            if (!sub) {
+                return res.status(403).json({
+                    error: 'limit_reached',
+                    message: 'Limit reached: You have already used your 1 free video conversion. Please upgrade to protect more videos.'
+                });
+            }
+        }
+
         if (!process.env.SEGMENT_MASTER_KEY) {
             console.error('FATAL: SEGMENT_MASTER_KEY env var is not set');
             return res.status(500).json({ error: 'Server configuration error' });
