@@ -8,6 +8,11 @@ export default function Landing() {
   const [waitlistCount, setWaitlistCount] = useState(361);
   const [emailInput, setEmailInput] = useState("");
   const [activeFaq, setActiveFaq] = useState(null);
+
+  const scrollTo = (id) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  };
   
   // Interactive features states
   const [importing, setImporting] = useState(false);
@@ -294,74 +299,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ── PRICING SECTION ── */}
-      <section className="pricing-section" id="pricing">
-        <div className="container">
-          <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
-            <span className="capsule-badge">Pricing Plans</span>
-          </div>
-          <h2 className="section-title">Simple. Transparent.</h2>
-          <p className="section-subtitle">Select the clearance level that matches your media catalog scale:</p>
 
-          <div className="pricing-grid-custom">
-            {/* Free Plan */}
-            <div className="price-card">
-              <span className="plan-name">Free</span>
-              <div className="plan-price">
-                <span className="price-amount">$0</span>
-                <span className="price-period">/forever</span>
-              </div>
-              <p className="plan-desc">For indie creators protecting standalone files.</p>
-              <ul className="plan-features-list">
-                <li>✓ Max 500MB video file size</li>
-                <li>✓ Store up to 5 secure assets</li>
-                <li>✓ Single domain whitelist lock</li>
-                <li>✓ Standalone HTML compilation</li>
-                <li>✓ Manual global kill switch</li>
-              </ul>
-              <Link to="/login?tab=signup" className="plan-cta-btn">Get Started</Link>
-            </div>
-
-            {/* Pro Plan */}
-            <div className="price-card popular">
-              <div className="popular-badge">Most Popular</div>
-              <span className="plan-name">Pro</span>
-              <div className="plan-price">
-                <span className="price-amount">$20</span>
-                <span className="price-period">/month</span>
-              </div>
-              <p className="plan-desc">For professional studios distributing high-definition assets.</p>
-              <ul className="plan-features-list">
-                <li>✓ Max 10GB video file size (OPFS)</li>
-                <li>✓ Unlimited secured assets</li>
-                <li>✓ Multiple allowed domain whitelists</li>
-                <li>✓ Real-time playhead heartbeats</li>
-                <li>✓ Sentinel email alerts (Resend API)</li>
-                <li>✓ Live World Map geo pings</li>
-              </ul>
-              <Link to="/login?tab=signup" className="plan-cta-btn highlight">Get Started</Link>
-            </div>
-
-            {/* Enterprise Plan */}
-            <div className="price-card">
-              <span className="plan-name">Enterprise</span>
-              <div className="plan-price">
-                <span className="price-amount">Custom</span>
-                <span className="price-period">/bespoke</span>
-              </div>
-              <p className="plan-desc">For broadcasters requiring custom vault infrastructure.</p>
-              <ul className="plan-features-list">
-                <li>✓ Unlimited file sizes</li>
-                <li>✓ Dedicated vault instances</li>
-                <li>✓ Custom domain unlock API endpoints</li>
-                <li>✓ SSO & SAML access controls</li>
-                <li>✓ 24/7 dedicated support & SLA contract</li>
-              </ul>
-              <Link to="/login?tab=signup" className="plan-cta-btn">Get Started</Link>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* ── INTERACTIVE FAQ SECTION ── */}
       <section className="faq-section">
@@ -432,7 +370,7 @@ export default function Landing() {
           <div className="footer-links-landing">
             <a href="#about" onClick={() => scrollTo('about')}>About</a>
             <a href="#how-it-works" onClick={() => scrollTo('how-it-works')}>How it works</a>
-            <a href="#pricing" onClick={() => scrollTo('pricing')}>Pricing</a>
+            <Link to="/login">Pricing</Link>
             <a href="#contact" onClick={() => scrollTo('contact')}>Contact</a>
             <Link to="/login">Console Login</Link>
           </div>

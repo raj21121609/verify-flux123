@@ -48,7 +48,7 @@ export default function PricingPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          amount: 49900, // 499 INR in paise
+          amount: 160000, // $20 USD equivalent (approx. 1600 INR) in paise
           currency: 'INR',
           receipt: `rcpt_${user.email.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}`
         })
@@ -197,10 +197,13 @@ export default function PricingPage() {
           <div className="ev-plan-header">
             <h3 className="ev-plan-name">Pro Creator</h3>
             <div className="ev-plan-price">
-              <span className="ev-currency">₹</span>499
+              <span className="ev-currency">$</span>20
               <span className="ev-period">/ month</span>
             </div>
-            <p className="ev-plan-desc">For creators, studios, and businesses needing regular protection.</p>
+            <p className="ev-plan-desc" style={{ fontSize: '0.75rem', marginTop: '-8px', marginBottom: '8px', color: 'var(--text-muted)' }}>
+              (charged in INR at approx. ₹1,600 / month)
+            </p>
+            <p className="ev-plan-desc">For professional creators, studios, and agencies needing regular protection.</p>
           </div>
 
           <ul className="ev-plan-features">
