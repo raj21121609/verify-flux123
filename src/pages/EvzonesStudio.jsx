@@ -70,7 +70,7 @@ export default function EvzonesStudio() {
   const [copySuccess, setCopySuccess] = useState(false);
   const terminalRef = useRef(null);
   const consoleInterceptRef = useRef(null);
-  const resultRef = useRef(null);
+  const hasScrolledToResult = useRef(false);
 
   // Auto-scroll terminal to bottom
   useEffect(() => {
@@ -79,14 +79,22 @@ export default function EvzonesStudio() {
     }
   }, [terminalLogs]);
 
-  // Auto-scroll to result panel when processing completes
+  // Reset scroll flag when leaving the ready state
   useEffect(() => {
-    if (phase === 'ready' && resultRef.current) {
-      setTimeout(() => {
-        resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
+    if (phase !== 'ready') {
+      hasScrolledToResult.current = false;
     }
   }, [phase]);
+
+  // Callback ref: fires when the result panel DOM node mounts
+  const resultScrollRef = useCallback((node) => {
+    if (node && !hasScrolledToResult.current) {
+      hasScrolledToResult.current = true;
+      requestAnimationFrame(() => {
+        node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, []);
 
   // Filter and classify log messages for terminal display
   const addTerminalLog = useCallback((message, type = 'info') => {
@@ -374,7 +382,7 @@ export default function EvzonesStudio() {
 
       {/* Result Panel */}
       {phase === 'ready' && result && (
-        <div ref={resultRef}>
+        <div ref={resultScrollRef}>
         <Panel className="ev-result-panel">
           <div className="ev-result-header">
             <div className="ev-success-circle">
