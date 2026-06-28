@@ -1,5 +1,5 @@
 // src/pages/EvzonesStudio.jsx
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { processEvzonesVideo, generateSmartAsset } from '../utils/evzonesEngine';
 import { useAuth } from '../context/AuthContext';
@@ -66,6 +66,77 @@ export default function EvzonesStudio() {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [terminalLogs, setTerminalLogs] = useState([]);
+  const [copySuccess, setCopySuccess] = useState(false);
+  const terminalRef = useRef(null);
+  const consoleInterceptRef = useRef(null);
+  const resultRef = useRef(null);
+
+  // Auto-scroll terminal to bottom
+  useEffect(() => {
+    if (terminalRef.current) {
+      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+    }
+  }, [terminalLogs]);
+
+  // Auto-scroll to result panel when processing completes
+  useEffect(() => {
+    if (phase === 'ready' && resultRef.current) {
+      setTimeout(() => {
+        resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  }, [phase]);
+
+  // Filter and classify log messages for terminal display
+  const addTerminalLog = useCallback((message, type = 'info') => {
+    // Security filter: skip anything containing keys, tokens, secrets, base64 blobs
+    const lower = message.toLowerCase();
+    const sensitivePatterns = [
+      'key', 'token', 'secret', 'password', 'auth', 'encrypt temp',
+      'transport', 'ingest', 'b64', 'base64', 'publickey', 'wrappedkey',
+      'cipher', 'hmac', 'rsa', 'aes-gcm', 'aes-ctr'
+    ];
+    if (sensitivePatterns.some(p => lower.includes(p))) return;
+    // Skip raw base64 data (long strings without spaces)
+    if (message.length > 200 && !message.includes(' ')) return;
+
+    const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    setTerminalLogs(prev => [...prev, { message, type, timestamp }]);
+  }, []);
+
+  // Start intercepting console.log during processing
+  const startConsoleIntercept = useCallback(() => {
+    setTerminalLogs([]);
+    const originalLog = console.log;
+    const originalWarn = console.warn;
+
+    console.log = (...args) => {
+      originalLog.apply(console, args);
+      const msg = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+      // Only capture [Engine] and [FFmpeg] prefixed messages
+      if (msg.startsWith('[Engine]') || msg.startsWith('[FFmpeg]')) {
+        addTerminalLog(msg, msg.startsWith('[FFmpeg]') ? 'ffmpeg' : 'engine');
+      }
+    };
+
+    console.warn = (...args) => {
+      originalWarn.apply(console, args);
+      const msg = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+      addTerminalLog(msg, 'warn');
+    };
+
+    consoleInterceptRef.current = { log: originalLog, warn: originalWarn };
+  }, [addTerminalLog]);
+
+  // Stop intercepting console
+  const stopConsoleIntercept = useCallback(() => {
+    if (consoleInterceptRef.current) {
+      console.log = consoleInterceptRef.current.log;
+      console.warn = consoleInterceptRef.current.warn;
+      consoleInterceptRef.current = null;
+    }
+  }, []);
 
   const onProgress = useCallback((p) => setProgress({ pct: p.pct ?? 0, label: p.label ?? '' }), []);
 
@@ -76,12 +147,18 @@ export default function EvzonesStudio() {
     setPhase('processing');
     setError('');
     setResult(null);
+    startConsoleIntercept();
+    addTerminalLog('$ evzones-cli --protect "' + file.name + '"', 'command');
+    addTerminalLog('Initializing Evzones protection engine...', 'system');
     setBusy(true);
 
     try {
       setProgress({ pct: 0, label: 'Initializing…' });
+      addTerminalLog('Loading FFmpeg WASM runtime...', 'system');
       const data = await processEvzonesVideo(file, onProgress);
+      addTerminalLog('Video processing complete — ' + data.segmentCount + ' segments created', 'success');
       setProgress({ pct: 93, label: 'Uploading to vault…' });
+      addTerminalLog('Uploading initialization segment to vault...', 'system');
 
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
         method: 'POST',
@@ -107,13 +184,19 @@ export default function EvzonesStudio() {
 
       const { assetID, ingestToken } = await saveRes.json();
       if (!assetID || !ingestToken) throw new Error('Vault returned incomplete response');
+      addTerminalLog('Vault assigned asset ID: ' + assetID.slice(0, 8) + '...', 'success');
 
       setProgress({ pct: 96, label: 'Building smart asset…' });
+      addTerminalLog('Building self-defending HTML asset...', 'system');
       const htmlBlob = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
 
-      setResult({ htmlBlob, assetID, fileName: file.name });
+      const generatedFileName = `${file.name.replace(/\.[^/.]+$/, '')}.html`;
+      setResult({ htmlBlob, assetID, fileName: file.name, generatedFileName });
       setPhase('ready');
       setProgress({ pct: 100, label: 'Complete' });
+      addTerminalLog('Asset compiled successfully → ' + generatedFileName, 'success');
+      addTerminalLog('Ready for download. Protection active. ✓', 'success');
+      stopConsoleIntercept();
 
       setHistory(prev => [{
         name: file.name,
@@ -126,6 +209,8 @@ export default function EvzonesStudio() {
       console.error(err);
       setError(err.message);
       setPhase('error');
+      addTerminalLog('ERROR: ' + err.message, 'error');
+      stopConsoleIntercept();
     } finally {
       setBusy(false);
     }
@@ -215,19 +300,38 @@ export default function EvzonesStudio() {
           </div>
         </Panel>
 
-        {/* Step 3 — Status */}
+        {/* Step 3 — Terminal Logs */}
         <Panel className="ev-step-panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <h3 className="ev-step-title">03 / Processing Logs</h3>
-          {history.length === 0 && phase === 'idle' && (
-            <p className="ev-studio-empty-text">No session logs available.</p>
-          )}
-          {history.map((h, i) => (
-            <div key={i} className="ev-log-item">
-              <div className="ev-log-name">{h.name}</div>
-              <div className="ev-log-meta">{h.size} · {h.time}</div>
-              <code className="ev-log-code">{h.assetID.slice(0, 16)}…</code>
+          <div className="ev-terminal">
+            <div className="ev-terminal-header">
+              <div className="ev-terminal-dots">
+                <span className="ev-dot red" />
+                <span className="ev-dot yellow" />
+                <span className="ev-dot green" />
+              </div>
+              <span className="ev-terminal-title">evzones-studio</span>
             </div>
-          ))}
+            <div className="ev-terminal-body" ref={terminalRef}>
+              {terminalLogs.length === 0 && phase === 'idle' && (
+                <div className="ev-terminal-line system">
+                  <span className="ev-terminal-prompt">$</span>
+                  <span className="ev-terminal-text">Waiting for input...</span>
+                </div>
+              )}
+              {terminalLogs.map((log, i) => (
+                <div key={i} className={`ev-terminal-line ${log.type}`}>
+                  <span className="ev-terminal-ts">{log.timestamp}</span>
+                  <span className={`ev-terminal-text ${log.type}`}>{log.message}</span>
+                </div>
+              ))}
+              {busy && (
+                <div className="ev-terminal-line system">
+                  <span className="ev-terminal-cursor">▊</span>
+                </div>
+              )}
+            </div>
+          </div>
           {busy && <ProgressBar pct={progress.pct} label={progress.label} />}
           {phase === 'error' && (
             <div className="ev-studio-error">⚠️ {error}</div>
@@ -270,6 +374,7 @@ export default function EvzonesStudio() {
 
       {/* Result Panel */}
       {phase === 'ready' && result && (
+        <div ref={resultRef}>
         <Panel className="ev-result-panel">
           <div className="ev-result-header">
             <div className="ev-success-circle">
@@ -288,7 +393,7 @@ export default function EvzonesStudio() {
               const url = URL.createObjectURL(result.htmlBlob);
               const a = document.createElement('a');
               a.href = url;
-              a.download = `EVZONES_${result.fileName.replace(/\.[^/.]+$/, '')}.html`;
+              a.download = result.generatedFileName;
               a.click();
               setTimeout(() => URL.revokeObjectURL(url), 10000);
             }}
@@ -296,7 +401,51 @@ export default function EvzonesStudio() {
           >
             📄 Download Protected HTML
           </button>
+
+          {/* Integration Code Box */}
+          <div className="ev-embed-section">
+            <div className="ev-embed-header">
+              <div className="ev-embed-title-row">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="16 18 22 12 16 6" />
+                  <polyline points="8 6 2 12 8 18" />
+                </svg>
+                <span className="ev-embed-title">Embed on Your Website</span>
+              </div>
+              <button
+                className="ev-copy-btn"
+                onClick={() => {
+                  const code = `<iframe\n  src="${result.generatedFileName}"\n  width="800"\n  height="450"\n  style="border: none; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);"\n  allow="autoplay; encrypted-media; fullscreen"\n  loading="lazy"\n  referrerpolicy="no-referrer"\n  sandbox="allow-scripts allow-same-origin"\n  allowfullscreen>\n</iframe>`;
+                  navigator.clipboard.writeText(code);
+                  setCopySuccess(true);
+                  setTimeout(() => setCopySuccess(false), 2000);
+                }}
+              >
+                {copySuccess ? (
+                  <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg> Copied!</>
+                ) : (
+                  <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg> Copy Code</>
+                )}
+              </button>
+            </div>
+            <pre className="ev-embed-code"><code>{`<iframe
+  src="${result.generatedFileName}"
+  width="800"
+  height="450"
+  style="border: none; border-radius: 8px;
+         box-shadow: 0 4px 20px rgba(0,0,0,0.3);"
+  allow="autoplay; encrypted-media; fullscreen"
+  loading="lazy"
+  referrerpolicy="no-referrer"
+  sandbox="allow-scripts allow-same-origin"
+  allowfullscreen>
+</iframe>`}</code></pre>
+            <p className="ev-embed-note">
+              💡 <strong>Tip:</strong> Adjust the <code>width</code> and <code>height</code> values to fit your layout. Use <code>width="100%"</code> for responsive designs. The <code>src</code> path should point to wherever you host the downloaded HTML file.
+            </p>
+          </div>
         </Panel>
+        </div>
       )}
 
       {/* Scoped CSS Styles */}
@@ -505,42 +654,140 @@ export default function EvzonesStudio() {
           margin-top: 2px;
         }
 
-        /* Logs */
-        .ev-studio-empty-text {
-          font-size: 0.85rem;
-          color: var(--text-muted);
-          text-align: center;
-          margin-top: 30px;
-        }
-
-        .ev-log-item {
-          background: var(--bg-primary);
-          border: 1px solid var(--border);
+        /* Terminal */
+        .ev-terminal {
+          background: #0a0e14;
+          border: 1px solid rgba(255,255,255,0.06);
           border-radius: 12px;
-          padding: 12px 14px;
-          text-align: left;
+          overflow: hidden;
+          flex-grow: 1;
+          display: flex;
+          flex-direction: column;
+          min-height: 180px;
+          max-height: 260px;
         }
 
-        .ev-log-name {
-          font-weight: 700;
-          color: var(--text-primary);
-          font-size: 0.85rem;
+        .ev-terminal-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 10px 14px;
+          background: rgba(255,255,255,0.03);
+          border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .ev-terminal-dots {
+          display: flex;
+          gap: 6px;
+        }
+
+        .ev-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 50%;
+        }
+
+        .ev-dot.red { background: #ff5f57; }
+        .ev-dot.yellow { background: #febc2e; }
+        .ev-dot.green { background: #28c840; }
+
+        .ev-terminal-title {
+          font-family: var(--font-mono);
+          font-size: 0.65rem;
+          color: var(--text-muted);
+          letter-spacing: 0.5px;
+        }
+
+        .ev-terminal-body {
+          padding: 12px 14px;
+          overflow-y: auto;
+          flex-grow: 1;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(255,255,255,0.1) transparent;
+        }
+
+        .ev-terminal-body::-webkit-scrollbar {
+          width: 4px;
+        }
+
+        .ev-terminal-body::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        .ev-terminal-body::-webkit-scrollbar-thumb {
+          background: rgba(255,255,255,0.1);
+          border-radius: 2px;
+        }
+
+        .ev-terminal-line {
+          display: flex;
+          align-items: flex-start;
+          gap: 8px;
+          padding: 2px 0;
+          font-family: var(--font-mono);
+          font-size: 0.65rem;
+          line-height: 1.6;
+          animation: termFadeIn 0.2s ease-out;
+        }
+
+        @keyframes termFadeIn {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        .ev-terminal-ts {
+          color: rgba(255,255,255,0.2);
+          flex-shrink: 0;
+          user-select: none;
+        }
+
+        .ev-terminal-prompt {
+          color: #28c840;
+          flex-shrink: 0;
+          user-select: none;
+        }
+
+        .ev-terminal-text {
+          color: rgba(255,255,255,0.6);
           word-break: break-all;
         }
 
-        .ev-log-meta {
-          font-size: 0.7rem;
-          color: var(--text-muted);
-          font-family: var(--font-mono);
-          margin-top: 4px;
+        .ev-terminal-text.command {
+          color: #28c840;
+          font-weight: 600;
         }
 
-        .ev-log-code {
-          font-size: 0.65rem;
-          color: var(--accent);
-          font-family: var(--font-mono);
-          display: block;
-          margin-top: 2px;
+        .ev-terminal-text.engine {
+          color: #60a5fa;
+        }
+
+        .ev-terminal-text.ffmpeg {
+          color: #a78bfa;
+        }
+
+        .ev-terminal-text.success {
+          color: #34d399;
+        }
+
+        .ev-terminal-text.error {
+          color: #f87171;
+        }
+
+        .ev-terminal-text.warn {
+          color: #fbbf24;
+        }
+
+        .ev-terminal-text.system {
+          color: rgba(255,255,255,0.4);
+        }
+
+        .ev-terminal-cursor {
+          color: #28c840;
+          animation: blink 1s step-end infinite;
+        }
+
+        @keyframes blink {
+          50% { opacity: 0; }
         }
 
         /* Progress Bar */
@@ -727,6 +974,106 @@ export default function EvzonesStudio() {
 
         .ev-download-btn:hover {
           background: #059669;
+        }
+
+        /* Embed Section */
+        .ev-embed-section {
+          margin-top: 24px;
+          border-top: 1px solid var(--border);
+          padding-top: 24px;
+        }
+
+        .ev-embed-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 14px;
+        }
+
+        .ev-embed-title-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .ev-embed-title {
+          font-weight: 800;
+          font-size: 0.85rem;
+          color: var(--text-primary);
+        }
+
+        .ev-copy-btn {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 14px;
+          border-radius: 20px;
+          background: rgba(255,255,255,0.04);
+          border: 1px solid var(--border);
+          color: var(--text-secondary);
+          font-family: var(--font-mono);
+          font-size: 0.7rem;
+          font-weight: 600;
+          cursor: pointer;
+          transition: var(--transition);
+        }
+
+        .ev-copy-btn:hover {
+          background: rgba(255,255,255,0.08);
+          border-color: var(--accent);
+          color: var(--text-primary);
+        }
+
+        .ev-embed-code {
+          background: #0a0e14;
+          border: 1px solid rgba(255,255,255,0.06);
+          border-radius: 12px;
+          padding: 18px;
+          overflow-x: auto;
+          margin: 0;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(255,255,255,0.1) transparent;
+        }
+
+        .ev-embed-code::-webkit-scrollbar {
+          height: 4px;
+        }
+
+        .ev-embed-code::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        .ev-embed-code::-webkit-scrollbar-thumb {
+          background: rgba(255,255,255,0.1);
+          border-radius: 2px;
+        }
+
+        .ev-embed-code code {
+          font-family: var(--font-mono);
+          font-size: 0.72rem;
+          color: #60a5fa;
+          line-height: 1.7;
+          white-space: pre;
+        }
+
+        .ev-embed-note {
+          margin: 14px 0 0;
+          padding: 12px 16px;
+          background: rgba(96, 165, 250, 0.06);
+          border: 1px solid rgba(96, 165, 250, 0.12);
+          border-radius: 10px;
+          font-size: 0.73rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+        }
+
+        .ev-embed-note code {
+          background: rgba(255,255,255,0.06);
+          padding: 1px 5px;
+          border-radius: 4px;
+          font-family: var(--font-mono);
+          font-size: 0.68rem;
+          color: #a78bfa;
         }
 
         /* Upgrade Modal specifically */

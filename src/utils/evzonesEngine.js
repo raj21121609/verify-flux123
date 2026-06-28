@@ -318,7 +318,7 @@ export const processEvzonesVideo = async (file) => {
 // the server sends us the ingestToken in the /api/save response.
 // See EvzonesStudio.jsx — save.js returns { assetID, ingestToken }.
 export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToken) => {
-    const VAULT_URL  = (vaultBaseUrl || 'https://evzones-protocol.vercel.app').replace(/\/$/, '');
+    const VAULT_URL  = (vaultBaseUrl || 'https://verify-flux.vercel.app').replace(/\/$/, '');
     const codec      = data.codec      || 'avc1.42E01E';
     const audioCodec = data.audioCodec || 'mp4a.40.2';
 
