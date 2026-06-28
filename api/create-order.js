@@ -37,7 +37,7 @@ export default async function handler(req, res) {
         const order = await razorpay.orders.create({
             amount: parseInt(amount),
             currency: currency || 'INR',
-            receipt: receipt || `rcpt_${Date.now()}`
+            receipt: receipt ? receipt.toString().slice(0, 40) : `rcpt_${Date.now()}`
         });
 
         return res.status(200).json({
@@ -48,10 +48,11 @@ export default async function handler(req, res) {
 
     } catch (err) {
         console.error('Create order error:', err);
+        const errorMessage = err.error?.description || err.message || 'Failed to create Razorpay order';
         // Handle auth failures from Razorpay
-        if (err.statusCode === 401 || (err.message && err.message.includes('auth'))) {
+        if (err.statusCode === 401 || errorMessage.toLowerCase().includes('auth')) {
             return res.status(401).json({ error: 'Razorpay authentication failed' });
         }
-        return res.status(500).json({ error: err.message || 'Failed to create Razorpay order' });
+        return res.status(500).json({ error: errorMessage });
     }
 }
