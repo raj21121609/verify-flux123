@@ -1,5 +1,4 @@
 // src/pages/EvzonesStudio.jsx
-// ✅ UI from Good_UI, logic from Good_Logic (single‑file HTML output)
 import React, { useState, useCallback } from 'react';
 import { processEvzonesVideo, generateSmartAsset } from '../utils/evzonesEngine';
 import { useAuth } from '../context/AuthContext';
@@ -10,17 +9,21 @@ const VAULT_URL = (() => {
   return h === 'localhost' || h === '127.0.0.1' ? 'http://localhost:3001' : window.location.origin;
 })();
 
-function Panel({ children, style = {} }) {
+function Panel({ children, className = "", style = {} }) {
   return (
-    <div style={{
-      position: 'relative',
-      borderRadius: '16px',
-      background: 'var(--bg-secondary)',
-      border: '1px solid var(--border)',
-      boxShadow: 'var(--shadow-sm)',
-      transition: 'var(--transition)',
-      ...style,
-    }}>
+    <div 
+      className={`ev-studio-panel ${className}`} 
+      style={{
+        position: 'relative',
+        borderRadius: '20px',
+        background: 'var(--bg-secondary)',
+        border: '1px solid var(--border)',
+        boxShadow: 'var(--shadow-sm)',
+        transition: 'var(--transition)',
+        overflow: 'hidden',
+        ...style,
+      }}
+    >
       {children}
     </div>
   );
@@ -28,54 +31,22 @@ function Panel({ children, style = {} }) {
 
 function ProgressBar({ pct, label }) {
   return (
-    <div style={{ marginTop: '12px' }}>
-      <div style={{
-        height: '4px',
-        background: 'var(--bg-surface)',
-        borderRadius: '2px',
-        overflow: 'hidden',
-        marginBottom: '8px',
-      }}>
-        <div style={{
-          height: '100%',
-          width: `${pct}%`,
-          background: 'var(--accent)',
-          borderRadius: '2px',
-          transition: 'width 0.3s ease',
-        }} />
+    <div className="ev-studio-progress-container">
+      <div className="ev-studio-progress-bg">
+        <div 
+          className="ev-studio-progress-bar" 
+          style={{
+            width: `${pct}%`,
+            background: 'var(--accent)',
+            boxShadow: '0 0 8px var(--accent)',
+            transition: 'width 0.3s ease',
+          }} 
+        />
       </div>
-      <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: 'var(--text-muted)' }}>
-        {label}
+      <span className="ev-studio-progress-label">
+        {label} ({pct}%)
       </span>
     </div>
-  );
-}
-
-function AmberBtn({ onClick, disabled, children, style = {} }) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        width: '100%',
-        padding: '14px 24px',
-        borderRadius: '32px',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        background: disabled ? 'var(--bg-surface)' : 'var(--accent)',
-        border: '1px solid var(--border)',
-        color: disabled ? 'var(--text-muted)' : 'white',
-        fontFamily: 'Inter, sans-serif',
-        fontWeight: 700,
-        fontSize: '14px',
-        letterSpacing: '0.02em',
-        transition: 'var(--transition)',
-        ...style,
-      }}
-      onMouseEnter={(e) => { if (!disabled) e.currentTarget.style.background = 'var(--accent-hover)'; }}
-      onMouseLeave={(e) => { if (!disabled) e.currentTarget.style.background = 'var(--accent)'; }}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -152,68 +123,40 @@ export default function EvzonesStudio() {
   };
 
   return (
-    <div style={{ padding: '32px 24px 60px', maxWidth: '1000px', margin: '0 auto' }}>
+    <div className="ev-studio-root">
+      
       {/* Header */}
-      <div style={{ marginBottom: '32px' }}>
-        <h1 style={{
-          fontFamily: 'Inter, sans-serif',
-          fontSize: 'clamp(24px, 5vw, 32px)',
-          fontWeight: 700,
-          color: 'var(--text-primary)',
-          letterSpacing: '-0.02em',
-          margin: 0,
-        }}>
-          Protect Media
-        </h1>
-        <p style={{ color: 'var(--text-muted)', marginTop: '8px', fontSize: '14px', maxWidth: '560px' }}>
-          Transform your video into a self‑defending asset. All processing is client‑side.
+      <div className="ev-studio-header">
+        <div className="ev-studio-breadcrumb">
+          <span>Verify Flux</span>
+          <span>/</span>
+          <span>Studio v4.1</span>
+        </div>
+        <h1 className="ev-studio-title">Protect Media Assets</h1>
+        <p className="ev-studio-subtitle">
+          Transform your raw video into a secure, self‑defending smart HTML asset. All video compression, encryption, and partitioning happens client‑side.
         </p>
       </div>
 
       {/* 3‑column grid */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-        gap: '20px',
-        marginBottom: '24px',
-      }}>
+      <div className="ev-studio-grid">
         {/* Step 1 — Upload */}
-        <Panel style={{ padding: '24px' }}>
-          <h3 style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            color: 'var(--accent)',
-            marginBottom: '12px',
-          }}>01 / Upload Media</h3>
+        <Panel className="ev-step-panel">
+          <h3 className="ev-step-title">01 / Select Media</h3>
           <div
             onClick={() => !busy && document.getElementById('fi-studio').click()}
-            style={{
-              border: `1px dashed var(--border)`,
-              borderRadius: '12px',
-              padding: '28px 16px',
-              textAlign: 'center',
-              cursor: busy ? 'default' : 'pointer',
-              transition: 'var(--transition)',
-            }}
-            onMouseEnter={(e) => !busy && (e.currentTarget.style.borderColor = 'var(--accent)')}
-            onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--border)')}
+            className={`ev-dropzone ${file ? 'has-file' : ''} ${busy ? 'disabled' : ''}`}
           >
-            <div style={{ fontSize: '2rem', marginBottom: '10px' }}>{file ? '📁' : '📂'}</div>
+            <div className="ev-dropzone-icon">{file ? '📄' : '📤'}</div>
             {file ? (
               <>
-                <div style={{ fontWeight: 500, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
-                  {file.name}
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  {(file.size / 1048576).toFixed(1)} MB
-                </div>
+                <div className="ev-filename">{file.name}</div>
+                <div className="ev-filesize">{(file.size / 1048576).toFixed(1)} MB</div>
               </>
             ) : (
               <>
-                <div style={{ color: 'var(--text-secondary)', marginBottom: '4px' }}>Click to select video</div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>MP4 · MOV · MKV — up to 10GB+</div>
+                <div className="ev-dropzone-text">Click to select video</div>
+                <div className="ev-dropzone-sub">Supports MP4 · MOV · MKV — up to 10GB+</div>
               </>
             )}
           </div>
@@ -232,177 +175,106 @@ export default function EvzonesStudio() {
         </Panel>
 
         {/* Step 2 — Configure */}
-        <Panel style={{ padding: '24px' }}>
-          <h3 style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            color: 'var(--accent)',
-            marginBottom: '12px',
-          }}>02 / Configure</h3>
-          <div style={{ marginBottom: '16px' }}>
-            <label style={{
-              fontSize: '11px',
-              fontWeight: 500,
-              color: 'var(--text-secondary)',
-              display: 'block',
-              marginBottom: '6px',
-            }}>Allowed Domains</label>
+        <Panel className="ev-step-panel">
+          <h3 className="ev-step-title">02 / Domain Restriction</h3>
+          <div className="ev-form-group">
+            <label className="ev-input-label">Allowed Domains</label>
             <input
               type="text"
-              placeholder="example.com, news.site"
+              placeholder="example.com, player.site"
               value={whitelist}
               disabled={busy}
               onChange={(e) => setWhitelist(e.target.value)}
-              style={{
-                width: '100%',
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border)',
-                borderRadius: '32px',
-                padding: '10px 16px',
-                color: 'var(--text-primary)',
-                fontSize: '14px',
-                outline: 'none',
-                transition: 'var(--transition)',
-              }}
-              onFocus={(e) => (e.target.style.borderColor = 'var(--accent)')}
-              onBlur={(e) => (e.target.style.borderColor = 'var(--border)')}
+              className="ev-studio-input"
             />
-            <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '6px' }}>
-              Comma‑separated. Unauthorized access triggers an alert.
+            <p className="ev-input-desc">
+              Comma‑separated domains. Access attempts from unauthorized hosts will fail and trigger email alerts.
             </p>
           </div>
-          <div>
-            <label style={{
-              fontSize: '11px',
-              fontWeight: 500,
-              color: 'var(--text-secondary)',
-              display: 'block',
-              marginBottom: '6px',
-            }}>Owner</label>
-            <div style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border)',
-              borderRadius: '32px',
-              padding: '10px 16px',
-              fontSize: '13px',
-              color: 'var(--text-secondary)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}>
-              {email}
-            </div>
+          <div className="ev-form-group">
+            <label className="ev-input-label">Owner Clearance</label>
+            <div className="ev-owner-badge">{email}</div>
           </div>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '8px',
-            marginTop: '20px',
-          }}>
+          {/* Crypto stats */}
+          <div className="ev-crypto-grid">
             {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['SW 206', 'Safari']].map(([v, l]) => (
-              <div key={v} style={{
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border)',
-                borderRadius: '8px',
-                padding: '8px 4px',
-                textAlign: 'center',
-              }}>
-                <div style={{ fontWeight: 600, fontSize: '11px', color: 'var(--accent)' }}>{v}</div>
-                <div style={{ fontSize: '9px', color: 'var(--text-muted)' }}>{l}</div>
+              <div key={v} className="ev-crypto-card">
+                <div className="ev-crypto-val">{v}</div>
+                <div className="ev-crypto-lbl">{l}</div>
               </div>
             ))}
           </div>
         </Panel>
 
         {/* Step 3 — Status */}
-        <Panel style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <h3 style={{
-            fontSize: '12px',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
-            color: 'var(--accent)',
-            marginBottom: '4px',
-          }}>03 / Status</h3>
+        <Panel className="ev-step-panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <h3 className="ev-step-title">03 / Processing Logs</h3>
           {history.length === 0 && phase === 'idle' && (
-            <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No assets protected this session.</p>
+            <p className="ev-studio-empty-text">No session logs available.</p>
           )}
           {history.map((h, i) => (
-            <div key={i} style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-            }}>
-              <div style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{h.name}</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{h.size} · {h.time}</div>
-              <code style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{h.assetID.slice(0, 16)}…</code>
+            <div key={i} className="ev-log-item">
+              <div className="ev-log-name">{h.name}</div>
+              <div className="ev-log-meta">{h.size} · {h.time}</div>
+              <code className="ev-log-code">{h.assetID.slice(0, 16)}…</code>
             </div>
           ))}
           {busy && <ProgressBar pct={progress.pct} label={progress.label} />}
           {phase === 'error' && (
-            <div style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              borderRadius: '8px',
-              padding: '10px 12px',
-              fontSize: '12px',
-              color: '#ef4444',
-            }}>
-              ⚠ {error}
-            </div>
+            <div className="ev-studio-error">⚠️ {error}</div>
           )}
         </Panel>
       </div>
 
       {/* Execute Panel */}
-      <Panel style={{ padding: '24px', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '20px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '1.6rem' }}>🔑</span>
-            <div><div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--accent)' }}>BRAIN</div><div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Init segment → vault</div></div>
+      <Panel className="ev-execute-panel">
+        <div className="ev-flow-visualization">
+          <div className="ev-flow-step">
+            <span className="ev-flow-icon">🧠</span>
+            <div>
+              <div className="ev-flow-title">BRAIN</div>
+              <div className="ev-flow-desc">Initialization segment gets vaulted</div>
+            </div>
           </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '20px' }}>→</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ fontSize: '1.6rem' }}>📦</span>
-            <div><div style={{ fontWeight: 600, fontSize: '12px', color: 'var(--accent)' }}>BRICK</div><div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Encrypted body</div></div>
+          <div className="ev-flow-arrow">→</div>
+          <div className="ev-flow-step">
+            <span className="ev-flow-icon">📦</span>
+            <div>
+              <div className="ev-flow-title">BRICK</div>
+              <div className="ev-flow-desc">Encrypted body</div>
+            </div>
           </div>
         </div>
-        <AmberBtn onClick={handleProcess} disabled={busy || !file || phase === 'ready'}>
+        <button 
+          onClick={handleProcess} 
+          disabled={busy || !file || phase === 'ready'}
+          className="ev-execute-btn"
+        >
           {phase === 'processing' ? `⏳ ${progress.label || 'Processing…'}` :
            phase === 'ready' ? '✓ Asset Ready — Download Below' :
            '⚡ Generate Protected Asset'}
-        </AmberBtn>
-        <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '12px', textAlign: 'center' }}>
+        </button>
+        <p className="ev-execute-note">
           FFmpeg runs in‑browser · No video data leaves your device
         </p>
       </Panel>
 
       {/* Result Panel */}
       {phase === 'ready' && result && (
-        <Panel style={{ padding: '24px', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-            <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2"><polyline points="20 6 9 17 4 12" /></svg>
+        <Panel className="ev-result-panel">
+          <div className="ev-result-header">
+            <div className="ev-success-circle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
             </div>
-            <div><div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Asset Secured</div><code style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{result.assetID}</code></div>
+            <div>
+              <div className="ev-result-title">Asset Secured Successfully</div>
+              <code className="ev-result-id">ID: {result.assetID}</code>
+            </div>
           </div>
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '12px',
-            padding: '12px 14px',
-            marginBottom: '20px',
-            fontSize: '12px',
-            color: 'var(--text-secondary)',
-            lineHeight: 1.6,
-          }}>
-            Your protected video is ready as a <strong>single HTML file</strong>.
-            Download it and host anywhere – no extra files needed.
+          <div className="ev-result-desc">
+            Your protected video is ready as a <strong>single HTML file</strong>. Download it and host anywhere – no extra files needed.
           </div>
-          <AmberBtn
+          <button
             onClick={async () => {
               const url = URL.createObjectURL(result.htmlBlob);
               const a = document.createElement('a');
@@ -411,11 +283,443 @@ export default function EvzonesStudio() {
               a.click();
               setTimeout(() => URL.revokeObjectURL(url), 10000);
             }}
+            className="ev-download-btn"
           >
             📄 Download Protected HTML
-          </AmberBtn>
+          </button>
         </Panel>
       )}
+
+      {/* Scoped CSS Styles */}
+      <style>{`
+        .ev-studio-root {
+          padding: 40px 24px 80px;
+          max-width: 1100px;
+          margin: 0 auto;
+          color: var(--text-primary);
+        }
+
+        .ev-studio-header {
+          margin-bottom: 40px;
+          text-align: left;
+        }
+
+        .ev-studio-breadcrumb {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 10px;
+          font-family: var(--font-mono);
+          font-size: 0.75rem;
+          color: var(--accent);
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+        }
+
+        .ev-studio-title {
+          font-family: var(--font-display);
+          font-size: clamp(24px, 5vw, 36px);
+          font-weight: 800;
+          letter-spacing: -1px;
+          margin: 0;
+        }
+
+        .ev-studio-subtitle {
+          color: var(--text-secondary);
+          margin: 8px 0 0;
+          font-size: 0.95rem;
+          max-width: 620px;
+          line-height: 1.6;
+        }
+
+        .ev-studio-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+          gap: 28px;
+          margin-bottom: 28px;
+        }
+
+        .ev-step-panel {
+          padding: 28px;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .ev-step-title {
+          font-family: var(--font-sans);
+          font-size: 0.8rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 1px;
+          color: var(--accent);
+          margin: 0 0 20px;
+          text-align: left;
+        }
+
+        /* Dropzone Upload */
+        .ev-dropzone {
+          border: 1px dashed var(--border);
+          border-radius: 16px;
+          padding: 48px 20px;
+          text-align: center;
+          cursor: pointer;
+          background: var(--bg-primary);
+          transition: var(--transition);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          flex-grow: 1;
+        }
+
+        .ev-dropzone:hover:not(.disabled) {
+          border-color: var(--accent);
+          background: var(--bg-surface);
+        }
+
+        .ev-dropzone.disabled {
+          cursor: default;
+          opacity: 0.6;
+        }
+
+        .ev-dropzone-icon {
+          font-size: 2.8rem;
+          margin-bottom: 14px;
+        }
+
+        .ev-filename {
+          font-weight: 700;
+          color: var(--text-primary);
+          word-break: break-all;
+          font-size: 0.9rem;
+          margin-bottom: 4px;
+        }
+
+        .ev-filesize {
+          font-family: var(--font-mono);
+          font-size: 0.75rem;
+          color: var(--text-secondary);
+        }
+
+        .ev-dropzone-text {
+          color: var(--text-primary);
+          font-weight: 700;
+          font-size: 0.9rem;
+          margin-bottom: 6px;
+        }
+
+        .ev-dropzone-sub {
+          font-size: 0.7rem;
+          color: var(--text-muted);
+        }
+
+        /* Form Group */
+        .ev-form-group {
+          margin-bottom: 20px;
+          text-align: left;
+        }
+
+        .ev-input-label {
+          font-size: 0.7rem;
+          font-weight: 700;
+          color: var(--text-secondary);
+          display: block;
+          margin-bottom: 6px;
+          text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+
+        .ev-studio-input {
+          width: 100%;
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 30px;
+          padding: 11px 18px;
+          color: var(--text-primary);
+          font-family: var(--font-sans);
+          font-size: 0.9rem;
+          outline: none;
+          transition: var(--transition);
+          box-sizing: border-box;
+        }
+
+        .ev-studio-input:focus {
+          border-color: var(--accent);
+        }
+
+        .ev-input-desc {
+          font-size: 0.7rem;
+          color: var(--text-muted);
+          margin: 6px 0 0;
+          line-height: 1.4;
+        }
+
+        .ev-owner-badge {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 30px;
+          padding: 11px 18px;
+          font-size: 0.85rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          text-align: left;
+        }
+
+        /* Cryptographic items grid */
+        .ev-crypto-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 8px;
+          margin-top: auto;
+        }
+
+        .ev-crypto-card {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          padding: 8px 4px;
+          text-align: center;
+        }
+
+        .ev-crypto-val {
+          font-weight: 700;
+          font-size: 0.7rem;
+          color: var(--accent);
+        }
+
+        .ev-crypto-lbl {
+          font-size: 0.58rem;
+          color: var(--text-muted);
+          margin-top: 2px;
+        }
+
+        /* Logs */
+        .ev-studio-empty-text {
+          font-size: 0.85rem;
+          color: var(--text-muted);
+          text-align: center;
+          margin-top: 30px;
+        }
+
+        .ev-log-item {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          padding: 12px 14px;
+          text-align: left;
+        }
+
+        .ev-log-name {
+          font-weight: 700;
+          color: var(--text-primary);
+          font-size: 0.85rem;
+          word-break: break-all;
+        }
+
+        .ev-log-meta {
+          font-size: 0.7rem;
+          color: var(--text-muted);
+          font-family: var(--font-mono);
+          margin-top: 4px;
+        }
+
+        .ev-log-code {
+          font-size: 0.65rem;
+          color: var(--accent);
+          font-family: var(--font-mono);
+          display: block;
+          margin-top: 2px;
+        }
+
+        /* Progress Bar */
+        .ev-studio-progress-container {
+          margin-top: 16px;
+          text-align: left;
+        }
+
+        .ev-studio-progress-bg {
+          height: 6px;
+          background: var(--bg-surface);
+          border-radius: 3px;
+          overflow: hidden;
+          margin-bottom: 8px;
+        }
+
+        .ev-studio-progress-bar {
+          height: 100%;
+          border-radius: 3px;
+        }
+
+        .ev-studio-progress-label {
+          font-family: var(--font-mono);
+          font-size: 0.7rem;
+          color: var(--text-secondary);
+        }
+
+        .ev-studio-error {
+          background: rgba(239, 68, 68, 0.08);
+          border: 1px solid rgba(239, 68, 68, 0.25);
+          border-radius: 12px;
+          padding: 12px;
+          font-size: 0.75rem;
+          color: #ef4444;
+          line-height: 1.5;
+          text-align: left;
+        }
+
+        /* Execute Panel */
+        .ev-execute-panel {
+          padding: 28px;
+          margin-bottom: 28px;
+          text-align: center;
+        }
+
+        .ev-flow-visualization {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 20px;
+          margin-bottom: 24px;
+          flex-wrap: wrap;
+        }
+
+        .ev-flow-step {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          text-align: left;
+        }
+
+        .ev-flow-icon {
+          font-size: 1.8rem;
+        }
+
+        .ev-flow-title {
+          font-weight: 800;
+          font-size: 0.75rem;
+          color: var(--accent);
+          letter-spacing: 0.5px;
+        }
+
+        .ev-flow-desc {
+          font-size: 0.7rem;
+          color: var(--text-secondary);
+        }
+
+        .ev-flow-arrow {
+          color: var(--border);
+          font-size: 20px;
+        }
+
+        .ev-execute-btn {
+          width: 100%;
+          padding: 15px 24px;
+          border-radius: 30px;
+          cursor: pointer;
+          background: var(--accent);
+          border: none;
+          color: white;
+          font-family: var(--font-sans);
+          font-weight: 700;
+          font-size: 0.85rem;
+          transition: var(--transition);
+          box-shadow: 0 4px 14px var(--accent-soft);
+        }
+
+        .ev-execute-btn:hover:not(:disabled) {
+          background: var(--accent-hover);
+        }
+
+        .ev-execute-btn:disabled {
+          cursor: not-allowed;
+          background: var(--bg-surface);
+          color: var(--text-muted);
+          box-shadow: none;
+          border: 1px solid var(--border);
+        }
+
+        .ev-execute-btn:hover:disabled {
+          background: var(--bg-surface);
+          color: var(--text-muted);
+        }
+
+        .ev-execute-note {
+          font-size: 0.7rem;
+          color: var(--text-muted);
+          margin: 12px 0 0;
+        }
+
+        /* Result Panel */
+        .ev-result-panel {
+          padding: 28px;
+          border: 1px solid #10b981;
+          background: rgba(16, 185, 129, 0.03);
+          text-align: left;
+        }
+
+        .ev-result-header {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin-bottom: 16px;
+        }
+
+        .ev-success-circle {
+          width: 36px;
+          height: 36px;
+          border-radius: 50%;
+          background: rgba(16, 185, 129, 0.1);
+          border: 1px solid rgba(16, 185, 129, 0.3);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .ev-result-title {
+          font-weight: 800;
+          color: var(--text-primary);
+          font-size: 1rem;
+        }
+
+        .ev-result-id {
+          font-size: 0.7rem;
+          color: #10b981;
+          font-family: var(--font-mono);
+        }
+
+        .ev-result-desc {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          padding: 16px;
+          margin-bottom: 20px;
+          font-size: 0.85rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+        }
+
+        .ev-download-btn {
+          width: 100%;
+          padding: 15px 24px;
+          border-radius: 30px;
+          background: #10b981;
+          border: none;
+          color: white;
+          font-family: var(--font-sans);
+          font-weight: 700;
+          font-size: 0.85rem;
+          cursor: pointer;
+          transition: var(--transition);
+          box-shadow: 0 4px 14px rgba(16, 185, 129, 0.2);
+        }
+
+        .ev-download-btn:hover {
+          background: #059669;
+        }
+      `}</style>
     </div>
   );
 }
