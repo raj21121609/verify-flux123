@@ -84,11 +84,6 @@ export default function Landing() {
             </button>
           </div>
 
-          <div className="waitlist-counter">
-            <span className="counter-dot" />
-            <span className="counter-num">{waitlistCount.toLocaleString()}</span> secure nodes protected
-          </div>
-
           {/* Floating Interactive Cockpit Preview */}
           <div className="cockpit-preview-wrapper">
             <div className="cockpit-glow" />
@@ -522,18 +517,6 @@ export default function Landing() {
           color: var(--text-secondary);
           margin-top: 12px;
         }
-        .counter-dot {
-          width: 8px; height: 8px;
-          border-radius: 50%;
-          background: var(--accent);
-          box-shadow: 0 0 8px var(--accent);
-          animation: pulse 1.5s infinite;
-        }
-        .counter-num {
-          font-weight: 800;
-          color: var(--text-primary);
-        }
-
         /* Cockpit Mockup Preview */
         .cockpit-preview-wrapper {
           margin-top: 80px;
