@@ -46,11 +46,11 @@ export default function Landing() {
   };
 
   const FAQS = [
-    { q: "How does Verify Flux secure videos without CDNs?", a: "Verify Flux splits your media into two parts: an initialization segment (the Brain) stored in our key vault, and an encrypted payload (the Brick) embedded in the standalone HTML. Playback is impossible without a validated, real-time key handshake." },
-    { q: "Does range-request streaming work on Safari and iOS?", a: "Yes. Verify Flux uses a custom Service Worker that intercepts fetch events from local memory and serves them to Safari using partial content HTTP 206, bypassing iOS constraints without leaking decryption keys to the network tab." },
-    { q: "How fast can I deactivate a leaked video?", a: "Instantly. The global kill switch updates the vault state in real-time. Any player currently streaming the asset will verify the handshake within 30 seconds, terminate playback, and wipe the private file buffers." },
-    { q: "Can I customize the domain restriction whitelists?", a: "Absolutely. You can specify precise whitelists (e.g., example.com, secure.site). If an asset is loaded on an unauthorized domain, the vault blocks key delivery and instantly emails the owner." },
-    { q: "Is the video decryption process secure from DevTools inspectors?", a: "Yes. Key exchange uses RSA-OAEP and AES-CTR. Decrypted video segments are loaded directly into the browser's MediaSource engine or Origin Private File System (OPFS), leaving no trace in the network request logs." }
+    { q: "How does Verify Flux protect my videos?", a: "When you select a video, Verify Flux locks the file on your device and generates a secure passkey. Only viewers visiting your approved web addresses can unlock and play the video." },
+    { q: "Can viewers watch smoothly on mobile devices?", a: "Yes! Protected videos play smoothly across modern web browsers on laptops, iPhones, iPads, and Android devices without needing any special plugins or app downloads." },
+    { q: "Can I revoke access to a video after I share it?", a: "Instantly. If you ever want to stop sharing a video, just click the kill switch in your dashboard. Access is blocked immediately for all current and future viewers." },
+    { q: "Can I restrict my video to only play on my website?", a: "Absolutely. You can enter the exact website addresses where you want your video allowed. If anyone tries to embed or open your video anywhere else, playback is blocked." },
+    { q: "Do I need any technical knowledge to use Verify Flux?", a: "None at all. If you know how to select a file and click a button, you can secure your video. We handle all the background security work for you automatically." }
   ];
 
   return (
@@ -63,16 +63,16 @@ export default function Landing() {
       <header className="hero-section">
         <div className="container hero-container">
           <div className="badge-wrapper">
-            <span className="capsule-badge">For video creators, broadcasters, and agencies &gt;</span>
+            <span className="capsule-badge">Simple video protection for creators & teams ✨</span>
           </div>
 
           <h1 className="hero-title">
-            Secure Your Video,<br />
-            Control the Rights.
+            Share Your Videos Safely.<br />
+            Control Who Watches.
           </h1>
 
           <p className="hero-description">
-            Verify Flux connects your media assets, licensing keys, domain whitelists, and live playheads. It shows you who's watching, who's unauthorized, and what's actually secure. No more leaks.
+            Keep your exclusive videos safe from leaks and unauthorized downloads. Set rules on who can watch, restrict playback to specific websites, and lock or unlock your content anytime—all in a few clicks.
           </p>
 
           <div className="hero-actions">
@@ -90,29 +90,29 @@ export default function Landing() {
             <div className="cockpit-mock">
               <div className="mock-header">
                 <div className="mock-dots"><span/><span/><span/></div>
-                <div className="mock-title">Verify Flux Cockpit</div>
+                <div className="mock-title">Verify Flux Dashboard</div>
               </div>
               <div className="mock-body">
                 <div className="mock-sidebar">
-                  <div className="sidebar-item active">📊 Cockpit</div>
-                  <div className="sidebar-item">🔑 Key Ring</div>
-                  <div className="sidebar-item">🎬 Video Vault</div>
-                  <div className="sidebar-item">🌐 Whitelists</div>
+                  <div className="sidebar-item active">📊 Overview</div>
+                  <div className="sidebar-item">🔑 Access Rules</div>
+                  <div className="sidebar-item">🎬 Video Library</div>
+                  <div className="sidebar-item">🌐 Allowed Websites</div>
                   <div className="sidebar-item">🚨 Security Alerts</div>
                 </div>
                 <div className="mock-content">
                   <div className="content-stats">
                     <div className="stat-card">
-                      <span className="stat-label">Active Viewers</span>
-                      <span className="stat-value">1,248 <span className="stat-trend">+18%</span></span>
+                      <span className="stat-label">Protected Videos</span>
+                      <span className="stat-value">24 <span className="stat-trend">Active</span></span>
                     </div>
                     <div className="stat-card">
-                      <span className="stat-label">Secure Transports</span>
-                      <span className="stat-value">99.98%</span>
+                      <span className="stat-label">Verified Streams</span>
+                      <span className="stat-value">99.9%</span>
                     </div>
                     <div className="stat-card">
-                      <span className="stat-label">Blocked Attempts</span>
-                      <span className="stat-value" style={{ color: '#ef4444' }}>42</span>
+                      <span className="stat-label">Blocked Downloads</span>
+                      <span className="stat-value" style={{ color: '#ef4444' }}>12</span>
                     </div>
                   </div>
                   <div className="mock-chart-container">
@@ -138,10 +138,10 @@ export default function Landing() {
           </div>
 
           <h2 className="section-title">
-            Your first secure link is<br />five minutes away.
+            Protect your first video<br />in just a few clicks.
           </h2>
           <p className="section-subtitle">
-            Verify Flux is built to get you up and running fast. No long onboarding, no complicated setup.
+            No technical setup required. Select your file, set your viewing rules, and share securely.
           </p>
 
           <div className="features-grid-custom">
@@ -150,13 +150,13 @@ export default function Landing() {
               <div className="card-visual card-import">
                 <div className="import-box">
                   <div className="import-header">
-                    <span>Video Catalog</span>
+                    <span>Video Library</span>
                     <button className="import-action-btn" onClick={handleImportMock} disabled={importing}>
-                      {importing ? "Processing..." : "+ Import"}
+                      {importing ? "Processing..." : "+ Select File"}
                     </button>
                   </div>
                   <div className="import-list">
-                    {importedFiles.length === 0 && <span className="import-placeholder">No files imported yet. Click Import.</span>}
+                    {importedFiles.length === 0 && <span className="import-placeholder">No files selected yet. Click Select File.</span>}
                     {importedFiles.map((f, i) => (
                       <div key={i} className="import-item">✓ {f}</div>
                     ))}
@@ -165,8 +165,8 @@ export default function Landing() {
                   </div>
                 </div>
               </div>
-              <h3 className="card-title">Bring your catalog with you</h3>
-              <p className="card-desc">Import your existing video catalog in one click. Drop in raw media files, segment them, and encrypt them locally in your browser instantly.</p>
+              <h3 className="card-title">Select your video files</h3>
+              <p className="card-desc">Choose any video right from your computer. Our system locks and prepares your file securely inside your browser.</p>
             </div>
 
             {/* Card 2: Interactive Invoice/Token Generator */}
@@ -174,11 +174,11 @@ export default function Landing() {
               <div className="card-visual card-invoice">
                 <div className="invoice-box">
                   <div className="invoice-header">
-                    <span>Generate DRM Token</span>
-                    <span className="invoice-badge">2 min</span>
+                    <span>Create Secure Link</span>
+                    <span className="invoice-badge">Instant</span>
                   </div>
                   <div className="invoice-slider">
-                    <label>Payload size limit: <strong>{invoiceAmount} GB</strong></label>
+                    <label>File size limit: <strong>{invoiceAmount} GB</strong></label>
                     <input 
                       type="range" 
                       min="1" 
@@ -188,12 +188,12 @@ export default function Landing() {
                     />
                   </div>
                   <button className="invoice-btn" onClick={() => setInvoiceCreated(true)}>
-                    {invoiceCreated ? "DRM Token Issued ✓" : "Create Token"}
+                    {invoiceCreated ? "Protected Link Created ✓" : "Create Link"}
                   </button>
                 </div>
               </div>
-              <h3 className="card-title">Configure your vault rules</h3>
-              <p className="card-desc">Create beautiful secured tokens in under 2 minutes. Pick domain restrictions, add playhead pings, and set segment ciphers. No complex setup.</p>
+              <h3 className="card-title">Set where it can be watched</h3>
+              <p className="card-desc">Decide exactly which websites are allowed to embed your video. Prevent unwanted sharing with custom rules.</p>
             </div>
 
             {/* Card 3: Cockpit Chart mockup */}
@@ -206,14 +206,14 @@ export default function Landing() {
                       <circle cx="80" cy="10" r="3" fill="var(--accent)" />
                     </svg>
                     <div className="mini-tooltip">
-                      <span className="tooltip-title">Unpaid Leaks</span>
-                      <span className="tooltip-val">0 / Blocked</span>
+                      <span className="tooltip-title">Unauthorized Shares</span>
+                      <span className="tooltip-val">Blocked ✓</span>
                     </div>
                   </div>
                 </div>
               </div>
-              <h3 className="card-title">See your cockpit come alive</h3>
-              <p className="card-desc">Watch your analytics dashboard fill in from day one. Every handshake attempt, payment check, and geo-ip log updates instantly. Clarity from action one.</p>
+              <h3 className="card-title">Stay in complete control</h3>
+              <p className="card-desc">Monitor where your videos are being viewed. Instantly lock or revoke access anytime if your content ends up in the wrong hands.</p>
             </div>
           </div>
         </div>
@@ -224,10 +224,10 @@ export default function Landing() {
         <div className="container">
           <div className="insights-panel-box">
             <div className="insights-text">
-              <span className="capsule-badge blue-badge mini-badge">Coming soon</span>
-              <h2 className="insights-title">Smart Insights.<br />Know what's playing.</h2>
+              <span className="capsule-badge blue-badge mini-badge">Why Verify Flux</span>
+              <h2 className="insights-title">Total Visibility.<br />Complete Peace of Mind.</h2>
               <p className="insights-desc">
-                The patterns hiding in your video distribution, surfaced weekly. Which domains attempt bypass whitelists. Which sessions show suspicious headless browser activity. What's actually secure. The intelligence layer only a connected system can deliver.
+                Always know where your videos are being watched. Get simple, intuitive alerts if someone tries to embed your video on an unapproved website, so your valuable content always stays protected.
               </p>
               <button className="insights-waitlist-btn" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Get Started &gt;</button>
             </div>
@@ -235,19 +235,19 @@ export default function Landing() {
               <div className="insights-card-stack">
                 <div className="insight-card focus-card">
                   <div className="insight-header">
-                    <span className="insight-alert-badge">Needs attention</span>
-                    <span className="insight-icon">ℹ️</span>
+                    <span className="insight-alert-badge">Protection Alert</span>
+                    <span className="insight-icon">🛡️</span>
                   </div>
-                  <h4 className="insight-card-title">Acme's film preview logged 47 hours</h4>
+                  <h4 className="insight-card-title">Preview watched on an unapproved site</h4>
                   <p className="insight-card-desc">
-                    47 hours played. At the current whitelisted parameters, that's 60% above normal viewer consumption logs, indicating potential key sharing.
+                    Someone attempted to open your video on an unlisted website. Playback was automatically blocked to protect your content.
                   </p>
                   <div className="insight-tags">
-                    <span className="insight-tag">Acme</span>
-                    <span className="insight-tag">Whitelists</span>
-                    <span className="insight-tag">5h ago</span>
+                    <span className="insight-tag">Blocked</span>
+                    <span className="insight-tag">Website Guard</span>
+                    <span className="insight-tag">Just now</span>
                   </div>
-                  <button className="insight-action-link" onClick={() => alert("Drafting domain limit rule update...")}>Draft a revised domain limit rule</button>
+                  <button className="insight-action-link" onClick={() => alert("Opening website access rules...")}>Review website access settings</button>
                 </div>
                 <div className="insight-card shadow-card-1" />
                 <div className="insight-card shadow-card-2" />
@@ -263,30 +263,30 @@ export default function Landing() {
           <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
             <span className="capsule-badge blue-badge">Privacy First</span>
           </div>
-          <h2 className="section-title">Cryptographic Privacy.<br />By Design.</h2>
+          <h2 className="section-title">Your Videos Stay Yours.<br />By Design.</h2>
           <p className="section-subtitle">
-            We believe your media should remain yours. Verify Flux is built on decentralized cryptographic handshakes that guarantee absolute visibility control without tracking content.
+            We designed Verify Flux so that you never have to give up ownership or privacy. Your files remain under your complete control at all times.
           </p>
           <div className="privacy-grid">
             <div className="privacy-card">
               <span className="privacy-icon">🛡️</span>
-              <h3 className="privacy-card-title">Zero Server Video Storage</h3>
+              <h3 className="privacy-card-title">You Keep Your Files</h3>
               <p className="privacy-card-desc">
-                We never store or stream your video file. The encrypted media body (the Brick) is hosted on your servers or distributed as a local file. Only the tiny 4KB metadata envelope (the Brain) lives in the vault.
+                We don't hold your large video files on third-party cloud servers. You keep your files wherever you prefer, while our system handles the secure lock and passkey.
               </p>
             </div>
             <div className="privacy-card">
               <span className="privacy-icon">💻</span>
-              <h3 className="privacy-card-title">100% In-Browser Ingestion</h3>
+              <h3 className="privacy-card-title">Processed Locally</h3>
               <p className="privacy-card-desc">
-                Slicing, segmenting, and AES-256 key generation happen entirely client-side using WebAssembly and FFmpeg.wasm. Your raw, unencrypted video data never touches our network.
+                When you secure a video, all the preparation happens right inside your web browser. Your raw, uncompressed video is never uploaded across our network.
               </p>
             </div>
             <div className="privacy-card">
               <span className="privacy-icon">🔒</span>
-              <h3 className="privacy-card-title">OPFS Sandbox Playback</h3>
+              <h3 className="privacy-card-title">Shielded Playback</h3>
               <p className="privacy-card-desc">
-                Decrypted chunks are streamed directly into the browser's sandboxed Origin Private File System (OPFS). This isolates media bytes in a secure partition, invisible to DevTools inspectors.
+                When your audience watches a video, it plays inside a protected browser viewer that stops direct file downloads and unauthorized copying.
               </p>
             </div>
           </div>
@@ -301,8 +301,8 @@ export default function Landing() {
           <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
             <span className="capsule-badge">FAQs</span>
           </div>
-          <h2 className="section-title">Totally fair to ask.</h2>
-          <p className="section-subtitle">Answers to common questions on our upcoming launch:</p>
+          <h2 className="section-title">Common Questions.</h2>
+          <p className="section-subtitle">Everything you need to know about protecting your videos:</p>
 
           <div className="faq-accordion-wrapper">
             {FAQS.map((faq, idx) => {
@@ -329,22 +329,22 @@ export default function Landing() {
           <div className="badge-wrapper" style={{ justifyContent: 'center' }}>
             <span className="capsule-badge">Get In Touch</span>
           </div>
-          <h2 className="section-title">Connect with Our Vault Team.</h2>
+          <h2 className="section-title">Have Questions? Connect With Us.</h2>
           <p className="section-subtitle">
-            Need custom endpoints, high-volume key handshakes, or enterprise licensing? Let's secure your catalogue.
+            Whether you're an independent creator or protecting a large content library, we'd love to help.
           </p>
           <div style={{ maxWidth: '500px', margin: '0 auto', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '24px', padding: '32px', textAlign: 'left' }}>
-            <form onSubmit={e => { e.preventDefault(); alert("Secure signal sent! Our vault operators will respond within 4 hours."); }}>
+            <form onSubmit={e => { e.preventDefault(); alert("Message sent! Our team will get back to you soon."); }}>
               <div style={{ marginBottom: '16px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>Your Email</label>
                 <input required type="email" placeholder="email@domain.com" style={{ width: '100%', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '30px', padding: '11px 18px', color: 'var(--text-primary)', outline: 'none' }} />
               </div>
               <div style={{ marginBottom: '20px' }}>
                 <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>Message</label>
-                <textarea required rows="4" placeholder="Describe your vault infrastructure needs..." style={{ width: '100%', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '16px', padding: '12px 18px', color: 'var(--text-primary)', outline: 'none', resize: 'none', fontFamily: 'inherit' }} />
+                <textarea required rows="4" placeholder="How can we help you protect your content?..." style={{ width: '100%', background: 'var(--bg-primary)', border: '1px solid var(--border)', borderRadius: '16px', padding: '12px 18px', color: 'var(--text-primary)', outline: 'none', resize: 'none', fontFamily: 'inherit' }} />
               </div>
               <button type="submit" style={{ width: '100%', padding: '14px', borderRadius: '30px', border: 'none', background: 'var(--accent)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px var(--accent-soft)' }}>
-                Send Secure Message
+                Send Message
               </button>
             </form>
           </div>
