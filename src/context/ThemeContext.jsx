@@ -10,12 +10,12 @@ export const useTheme = () => {
 
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('evzones-theme');
+    const saved = localStorage.getItem('verify-flux-theme') || localStorage.getItem('evzones-theme');
     return saved === 'light' ? 'light' : 'dark';
   });
 
   useEffect(() => {
-    localStorage.setItem('evzones-theme', theme);
+    localStorage.setItem('verify-flux-theme', theme);
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 

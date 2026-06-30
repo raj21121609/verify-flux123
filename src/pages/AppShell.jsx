@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import EvzonesStudio from './EvzonesStudio';
+import VerifyFluxStudio from './VerifyFluxStudio';
 import Dashboard from './Dashboard';
 import PricingPage from './PricingPage';
 
@@ -157,7 +157,7 @@ export default function AppShell() {
                 letterSpacing: '-0.3px',
               }}
             >
-              Evzones
+              Verify Flux
             </span>
           </Link>
 
@@ -304,8 +304,8 @@ export default function AppShell() {
       </header>
 
       <Routes>
-        <Route path="/" element={<EvzonesStudio />} />
-        <Route path="/studio" element={<EvzonesStudio />} />
+        <Route path="/" element={<VerifyFluxStudio />} />
+        <Route path="/studio" element={<VerifyFluxStudio />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/upgrade" element={<PricingPage />} />
       </Routes>
