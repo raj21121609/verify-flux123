@@ -181,6 +181,7 @@ export default function LoginPage() {
   const initialEmail = searchParams.get("email") || "";
 
   const [mode,setMode]=useState(initialMode);
+  const [direction,setDirection]=useState(1);
   const [email,setEmail]=useState(initialEmail);
   const [pwd,setPwd]=useState("");
   const [name,setName]=useState("");
@@ -228,19 +229,49 @@ export default function LoginPage() {
     }finally{setLoad(false);}
   };
 
-  const switchMode=m=>{setMode(m);setEmail("");setPwd("");setName("");setConfirmPwd("");setPwdError("");setAuthError("");};
+  const switchMode = m => {
+    if (m === mode) return;
+    setDirection(m === "signup" ? 1 : -1);
+    setMode(m);
+    setEmail(""); setPwd(""); setName(""); setConfirmPwd(""); setPwdError(""); setAuthError("");
+  };
 
-  const flipDeg=useMotionValue(0);
-  useEffect(()=>{flipDeg.set(mode==="signup"?180:0);},[mode,flipDeg]);
-  const flipSpring=useSpring(flipDeg,{stiffness:80,damping:18});
-  const mx=useMotionValue(0),my=useMotionValue(0);
-  const rx=useSpring(useTransform(my,[-0.5,0.5],[5,-5]),{stiffness:160,damping:26});
-  const ry=useSpring(useTransform(mx,[-0.5,0.5],[-5,5]),{stiffness:160,damping:26});
-  const combinedRY=useTransform([flipSpring,ry],([f,t])=>f+t);
-  const frontOpacity=useTransform(flipSpring,[0,80,100,180],[1,1,0,0]);
-  const backOpacity =useTransform(flipSpring,[0,80,100,180],[0,0,1,1]);
-  const onCardMouse=e=>{const r=cardRef.current?.getBoundingClientRect();if(!r)return;mx.set((e.clientX-r.left)/r.width-0.5);my.set((e.clientY-r.top)/r.height-0.5);};
-  const onCardLeave=()=>{mx.set(0);my.set(0);};
+  const mx = useMotionValue(0), my = useMotionValue(0);
+  const rx = useSpring(useTransform(my, [-0.5, 0.5], [4, -4]), { stiffness: 160, damping: 26 });
+  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-4, 4]), { stiffness: 160, damping: 26 });
+  const onCardMouse = e => { const r = cardRef.current?.getBoundingClientRect(); if (!r) return; mx.set((e.clientX - r.left) / r.width - 0.5); my.set((e.clientY - r.top) / r.height - 0.5); };
+  const onCardLeave = () => { mx.set(0); my.set(0); };
+
+  const formVariants = {
+    enter: (dir) => ({
+      opacity: 0,
+      x: dir > 0 ? 32 : -32,
+      filter: "blur(6px)",
+      scale: 0.98
+    }),
+    center: {
+      opacity: 1,
+      x: 0,
+      filter: "blur(0px)",
+      scale: 1,
+      transition: {
+        type: "spring",
+        stiffness: 380,
+        damping: 30,
+        mass: 0.8
+      }
+    },
+    exit: (dir) => ({
+      opacity: 0,
+      x: dir > 0 ? -32 : 32,
+      filter: "blur(6px)",
+      scale: 0.98,
+      transition: {
+        duration: 0.16,
+        ease: [0.4, 0, 1, 1]
+      }
+    })
+  };
 
   return (
     <>
@@ -334,51 +365,99 @@ export default function LoginPage() {
               </motion.div>
             )}
 
-            {/* Mode tabs */}
-            <div style={{display:"flex", gap:"8px", marginBottom:"24px", position:"relative", zIndex:2}}>
-              {["login","signup"].map(m=>(
-                <motion.button key={m} onClick={()=>switchMode(m)} whileHover={{scale:1.02}} whileTap={{scale:0.98}}
-                  style={{flex:1, padding:"11px", borderRadius:"30px", border:mode===m?"1px solid var(--accent)":"1px solid var(--border)", background:mode===m?"var(--accent)":"transparent", color:mode===m?"#fff":"var(--text-secondary)", fontSize:"11px", fontWeight:700, letterSpacing:"0.5px", fontFamily:"var(--font-sans)", textTransform:"uppercase", cursor:"pointer", transition:"all 0.25s ease"}}>
-                  {m==="login"?"Sign In":"Create Account"}
-                </motion.button>
+            {/* Mode tabs (Sliding Segmented Pill Indicator) */}
+            <div style={{ display: "flex", background: "var(--bg-primary)", padding: "4px", borderRadius: "30px", border: "1px solid var(--border)", marginBottom: "28px", position: "relative", zIndex: 2 }}>
+              {["login", "signup"].map(m => (
+                <button
+                  key={m}
+                  onClick={() => switchMode(m)}
+                  type="button"
+                  style={{
+                    flex: 1,
+                    padding: "11px 16px",
+                    borderRadius: "26px",
+                    border: "none",
+                    background: "transparent",
+                    color: mode === m ? "#fff" : "var(--text-secondary)",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    letterSpacing: "0.5px",
+                    fontFamily: "var(--font-sans)",
+                    textTransform: "uppercase",
+                    cursor: "pointer",
+                    position: "relative",
+                    zIndex: 2,
+                    transition: "color 0.25s ease"
+                  }}
+                >
+                  {mode === m && (
+                    <motion.div
+                      layoutId="activeAuthTab"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        background: "var(--accent)",
+                        borderRadius: "26px",
+                        boxShadow: "0 2px 12px var(--accent-soft)",
+                        zIndex: -1
+                      }}
+                    />
+                  )}
+                  {m === "login" ? "Sign In" : "Create Account"}
+                </button>
               ))}
             </div>
 
-            {/* 3D flip wrapper */}
-            <div style={{perspective:"900px"}}>
-              <motion.div style={{rotateX:rx, rotateY:combinedRY, transformStyle:"preserve-3d", position:"relative", minHeight:"320px"}}>
-
-                {/* Front — Login */}
-                <motion.div style={{position:"absolute", inset:0, display:"flex", flexDirection:"column", gap:"14px", backfaceVisibility:"hidden", opacity:frontOpacity, pointerEvents:mode==="login"?"auto":"none"}}>
-                  <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
-                  <Field icon={<LockIcon/>}  label="Password"      type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
-                  <div style={{display:"flex", justifyContent:"flex-end"}}>
-                    <motion.button onClick={()=>setShowForgot(true)} whileHover={{scale:1.03}} whileTap={{scale:0.98}}
-                      style={{padding:"6px 14px", borderRadius:"20px", background:"transparent", border:"1px solid var(--border)", fontSize:"10px", letterSpacing:"0.5px", fontFamily:"var(--font-sans)", fontWeight:700, color:"var(--accent)", cursor:"pointer", textTransform:"uppercase"}}>
-                      Forgot Password?
-                    </motion.button>
-                  </div>
-                  <div style={{height:"4px"}}/>
-                  <AmberButton onClick={handleSubmit} loading={loading}>Sign In</AmberButton>
-                  <ProtoBadge/>
-                </motion.div>
-
-                {/* Back — Signup */}
-                <motion.div style={{position:"absolute", inset:0, display:"flex", flexDirection:"column", gap:"14px", backfaceVisibility:"hidden", rotateY:180, opacity:backOpacity, pointerEvents:mode==="signup"?"auto":"none"}}>
-                  <Field icon={<UserIcon/>}  label="Full Name"        type="text"     value={name}       onChange={e=>setName(e.target.value)}/>
-                  <Field icon={<EmailIcon/>} label="Email Address"    type="email"    value={email}      onChange={e=>setEmail(e.target.value)}/>
-                  <Field icon={<LockIcon/>}  label="Password"         type="password" value={pwd}        onChange={e=>setPwd(e.target.value)}/>
-                  {pwd.length>0&&<PasswordRules password={pwd}/>}
-                  <Field icon={<LockIcon/>}  label="Confirm Password" type="password" value={confirmPwd} onChange={e=>setConfirmPwd(e.target.value)}/>
-                  {pwdError&&<motion.div initial={{opacity:0, y:-4}} animate={{opacity:1, y:0}} style={{fontSize:"11px", color:"#ef4444", fontFamily:"var(--font-sans)", padding:"0 4px", marginTop:"-4px"}}>{pwdError}</motion.div>}
-                  {pwd&&confirmPwd&&pwd!==confirmPwd&&!pwdError&&<div style={{fontSize:"11px", color:"#ef4444", fontFamily:"var(--font-sans)", padding:"0 4px", marginTop:"-4px"}}>Passwords don't match</div>}
-                  <div style={{height:"4px"}}/>
-                  <AmberButton onClick={handleSubmit} loading={loading}>Create Account</AmberButton>
-                  <ProtoBadge/>
-                </motion.div>
-
-              </motion.div>
-            </div>
+            {/* Directional Slide & Blur Cross-Fade Container */}
+            <motion.div style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}>
+              <AnimatePresence mode="wait" custom={direction}>
+                {mode === "login" ? (
+                  <motion.div
+                    key="login"
+                    custom={direction}
+                    variants={formVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+                  >
+                    <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
+                    <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
+                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                      <motion.button onClick={()=>setShowForgot(true)} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                        style={{ padding: "6px 14px", borderRadius: "20px", background: "transparent", border: "1px solid var(--border)", fontSize: "10px", letterSpacing: "0.5px", fontFamily: "var(--font-sans)", fontWeight: 700, color: "var(--accent)", cursor: "pointer", textTransform: "uppercase" }}>
+                        Forgot Password?
+                      </motion.button>
+                    </div>
+                    <div style={{ height: "4px" }}/>
+                    <AmberButton onClick={handleSubmit} loading={loading}>Sign In</AmberButton>
+                    <ProtoBadge/>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="signup"
+                    custom={direction}
+                    variants={formVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+                  >
+                    <Field icon={<UserIcon/>} label="Full Name" type="text" value={name} onChange={e=>setName(e.target.value)}/>
+                    <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
+                    <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
+                    {pwd.length > 0 && <PasswordRules password={pwd}/>}
+                    <Field icon={<LockIcon/>} label="Confirm Password" type="password" value={confirmPwd} onChange={e=>setConfirmPwd(e.target.value)}/>
+                    {pwdError && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>{pwdError}</motion.div>}
+                    {pwd && confirmPwd && pwd !== confirmPwd && !pwdError && <div style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>Passwords don't match</div>}
+                    <div style={{ height: "4px" }}/>
+                    <AmberButton onClick={handleSubmit} loading={loading}>Create Account</AmberButton>
+                    <ProtoBadge/>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
 
           </div>
 
