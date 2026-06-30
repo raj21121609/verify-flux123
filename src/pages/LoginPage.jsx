@@ -171,16 +171,11 @@ const ForgotPasswordModal = ({ open, onClose, onSend }) => {
 };
 
 export default function LoginPage() {
-  const { signIn, signUp, signInMock, resetPwd } = useAuth();
+  const { signIn, signUp, resetPwd } = useAuth();
   const navigate  = useNavigate();
   const location  = useLocation();
   const [searchParams] = useSearchParams();
   const from      = location.state?.from?.pathname || "/app/studio";
-
-  const handleDemoLogin = () => {
-    signInMock();
-    navigate(from, { replace: true });
-  };
 
   const initialMode = searchParams.get("tab") === "signup" ? "signup" : "login";
   const initialEmail = searchParams.get("email") || "";
@@ -365,11 +360,6 @@ export default function LoginPage() {
                   </div>
                   <div style={{height:"4px"}}/>
                   <AmberButton onClick={handleSubmit} loading={loading}>Sign In</AmberButton>
-                  <button onClick={handleDemoLogin} type="button" style={{
-                    width:"100%", padding:"12px 24px", borderRadius:"30px", background:"transparent", border:"1px solid var(--border)", fontSize:"11px", fontFamily:"var(--font-sans)", fontWeight:700, letterSpacing:"1px", textTransform:"uppercase", color:"var(--accent)", cursor:"pointer", transition:"var(--transition)"
-                  }}>
-                    Explore in Demo Mode →
-                  </button>
                   <ProtoBadge/>
                 </motion.div>
 
@@ -384,11 +374,6 @@ export default function LoginPage() {
                   {pwd&&confirmPwd&&pwd!==confirmPwd&&!pwdError&&<div style={{fontSize:"11px", color:"#ef4444", fontFamily:"var(--font-sans)", padding:"0 4px", marginTop:"-4px"}}>Passwords don't match</div>}
                   <div style={{height:"4px"}}/>
                   <AmberButton onClick={handleSubmit} loading={loading}>Create Account</AmberButton>
-                  <button onClick={handleDemoLogin} type="button" style={{
-                    width:"100%", padding:"12px 24px", borderRadius:"30px", background:"transparent", border:"1px solid var(--border)", fontSize:"11px", fontFamily:"var(--font-sans)", fontWeight:700, letterSpacing:"1px", textTransform:"uppercase", color:"var(--accent)", cursor:"pointer", transition:"var(--transition)"
-                  }}>
-                    Explore in Demo Mode →
-                  </button>
                   <ProtoBadge/>
                 </motion.div>
 
