@@ -278,6 +278,7 @@ export default function LoginPage() {
           .login-card-container {
             flex-direction: column !important;
             align-items: center;
+            width: 100% !important;
           }
           .film-strip-left, .film-strip-right {
             display: none !important;
@@ -286,6 +287,9 @@ export default function LoginPage() {
             border-left: 1px solid var(--border) !important;
             border-right: 1px solid var(--border) !important;
             border-radius: 16px !important;
+            width: 100% !important;
+            max-width: 360px !important;
+            padding: 28px 18px 24px !important;
           }
         }
       `}</style>

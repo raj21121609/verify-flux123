@@ -8,6 +8,7 @@ export default function Landing() {
   const [waitlistCount, setWaitlistCount] = useState(361);
   const [emailInput, setEmailInput] = useState("");
   const [activeFaq, setActiveFaq] = useState(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const scrollTo = (id) => {
     const el = document.getElementById(id);
@@ -58,6 +59,46 @@ export default function Landing() {
       {/* Decorative Floating Glowing Blobs */}
       <div className="glow-backdrop" />
       <div className="glow-backdrop secondary-glow" />
+
+      {/* ── TOP NAVIGATION BAR ── */}
+      <nav className="landing-top-nav">
+        <div className="container landing-top-nav-inner">
+          <Link to="/" className="landing-top-logo">
+            <svg width="22" height="16" viewBox="0 0 28 20" fill="none">
+              <rect x="0" y="4" width="16" height="12" rx="6" fill="var(--accent)" opacity="0.8"/>
+              <rect x="10" y="2" width="18" height="14" rx="7" fill="var(--accent)"/>
+            </svg>
+            <span>Verify Flux</span>
+          </Link>
+
+          <div className="landing-top-links">
+            <button onClick={() => scrollTo('how-it-works')}>How it works</button>
+            <button onClick={() => scrollTo('about')}>Privacy</button>
+            <button onClick={() => scrollTo('contact')}>Contact</button>
+          </div>
+
+          <div className="landing-top-actions">
+            <Link to="/login" className="landing-nav-signin">Sign In</Link>
+            <Link to="/login?tab=signup" className="landing-nav-signup">Get Started</Link>
+          </div>
+
+          <button className="landing-hamburger" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Toggle Navigation">
+            <span className={mobileMenuOpen ? 'open' : ''} />
+            <span className={mobileMenuOpen ? 'open' : ''} />
+            <span className={mobileMenuOpen ? 'open' : ''} />
+          </button>
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="landing-mobile-dropdown">
+            <button onClick={() => { scrollTo('how-it-works'); setMobileMenuOpen(false); }}>How it works</button>
+            <button onClick={() => { scrollTo('about'); setMobileMenuOpen(false); }}>Privacy</button>
+            <button onClick={() => { scrollTo('contact'); setMobileMenuOpen(false); }}>Contact</button>
+            <Link to="/login" onClick={() => setMobileMenuOpen(false)}>Sign In</Link>
+            <Link to="/login?tab=signup" className="mobile-nav-cta" onClick={() => setMobileMenuOpen(false)}>Get Started &rarr;</Link>
+          </div>
+        )}
+      </nav>
 
       {/* ── HERO SECTION ── */}
       <header className="hero-section">
@@ -1227,14 +1268,266 @@ export default function Landing() {
           background: var(--accent-hover);
         }
 
+        /* ── Top Navigation Bar Styles ── */
+        .landing-top-nav {
+          position: fixed;
+          top: 0; left: 0; right: 0;
+          z-index: 1000;
+          background: rgba(255, 255, 255, 0.88);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border-bottom: 1px solid var(--border);
+          transition: var(--transition);
+        }
+        [data-theme="dark"] .landing-top-nav {
+          background: rgba(9, 11, 17, 0.9);
+        }
+        .landing-top-nav-inner {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          height: 68px;
+        }
+        .landing-top-logo {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          text-decoration: none;
+          color: var(--text-primary);
+          font-weight: 800;
+          font-size: 1.15rem;
+          letter-spacing: -0.5px;
+        }
+        .landing-top-links {
+          display: flex;
+          align-items: center;
+          gap: 24px;
+        }
+        .landing-top-links button {
+          background: none;
+          border: none;
+          font-family: var(--font-sans);
+          font-size: 0.92rem;
+          font-weight: 600;
+          color: var(--text-secondary);
+          cursor: pointer;
+          transition: var(--transition);
+        }
+        .landing-top-links button:hover {
+          color: var(--text-primary);
+        }
+        .landing-top-actions {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .landing-nav-signin {
+          text-decoration: none;
+          color: var(--text-secondary);
+          font-weight: 700;
+          font-size: 0.92rem;
+          padding: 8px 16px;
+          border-radius: 20px;
+          transition: var(--transition);
+        }
+        .landing-nav-signin:hover {
+          color: var(--text-primary);
+          background: var(--bg-surface);
+        }
+        .landing-nav-signup {
+          text-decoration: none;
+          background: var(--accent);
+          color: #fff;
+          font-weight: 700;
+          font-size: 0.9rem;
+          padding: 10px 22px;
+          border-radius: 30px;
+          box-shadow: 0 2px 8px var(--accent-soft);
+          transition: var(--transition);
+        }
+        .landing-nav-signup:hover {
+          background: var(--accent-hover);
+        }
+        .landing-hamburger {
+          display: none;
+          flex-direction: column;
+          gap: 5px;
+          background: none;
+          border: none;
+          cursor: pointer;
+          padding: 6px;
+        }
+        .landing-hamburger span {
+          display: block;
+          width: 22px;
+          height: 2px;
+          background: var(--text-primary);
+          border-radius: 2px;
+          transition: var(--transition);
+        }
+        .landing-hamburger span.open:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+        .landing-hamburger span.open:nth-child(2) { opacity: 0; }
+        .landing-hamburger span.open:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
+
+        .landing-mobile-dropdown {
+          background: var(--bg-elevated);
+          border-bottom: 1px solid var(--border);
+          padding: 16px 24px 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          box-shadow: var(--shadow-md);
+        }
+        .landing-mobile-dropdown button,
+        .landing-mobile-dropdown a {
+          background: none;
+          border: none;
+          color: var(--text-secondary);
+          font-family: var(--font-sans);
+          font-size: 1rem;
+          font-weight: 600;
+          padding: 12px 0;
+          text-align: left;
+          text-decoration: none;
+          border-bottom: 1px solid var(--border-light);
+          cursor: pointer;
+        }
+        .landing-mobile-dropdown .mobile-nav-cta {
+          background: var(--accent);
+          color: #fff;
+          text-align: center;
+          padding: 14px;
+          border-radius: 30px;
+          border: none;
+          margin-top: 10px;
+        }
+
         @media (max-width: 900px) {
           .insights-panel-box {
             grid-template-columns: 1fr;
-            padding: 32px;
-            gap: 40px;
+            padding: 36px 24px;
+            gap: 36px;
           }
           .insights-graphics {
             justify-content: center;
+          }
+        }
+
+        @media (max-width: 768px) {
+          .landing-top-links, .landing-top-actions {
+            display: none;
+          }
+          .landing-hamburger {
+            display: flex;
+          }
+          .container {
+            padding: 0 16px;
+          }
+          .hero-section {
+            padding: 110px 0 50px;
+          }
+          .badge-wrapper {
+            margin-bottom: 16px;
+          }
+          .capsule-badge {
+            font-size: 0.75rem;
+            padding: 6px 14px;
+            max-width: 100%;
+            text-align: center;
+          }
+          .hero-title {
+            font-size: clamp(2.1rem, 8.5vw, 3.2rem);
+            letter-spacing: -1px;
+            margin-bottom: 18px;
+          }
+          .hero-description {
+            font-size: 0.98rem;
+            margin-bottom: 30px;
+            padding: 0 8px;
+          }
+          .hero-actions {
+            flex-direction: column;
+            width: 100%;
+            max-width: 320px;
+            margin: 0 auto 32px;
+            gap: 12px;
+          }
+          .hero-actions .waitlist-btn,
+          .hero-actions .who-is-btn {
+            width: 100%;
+            text-align: center;
+          }
+          .cockpit-preview-wrapper {
+            margin-top: 40px;
+          }
+          .mock-body {
+            flex-direction: column;
+            height: auto;
+          }
+          .mock-sidebar {
+            width: 100%;
+            border-right: none;
+            border-bottom: 1px solid var(--border);
+            flex-direction: row;
+            overflow-x: auto;
+            padding: 10px 12px;
+            gap: 8px;
+            -webkit-overflow-scrolling: touch;
+          }
+          .sidebar-item {
+            white-space: nowrap;
+            flex-shrink: 0;
+            padding: 6px 12px;
+          }
+          .mock-content {
+            padding: 16px;
+            gap: 20px;
+          }
+          .content-stats {
+            grid-template-columns: 1fr;
+            gap: 12px;
+          }
+          .mock-chart-container {
+            height: 100px;
+            padding-top: 12px;
+          }
+          .section-title {
+            font-size: clamp(1.75rem, 6.5vw, 2.4rem);
+          }
+          .section-subtitle {
+            font-size: 0.95rem;
+            margin-bottom: 36px;
+          }
+          .how-it-works-section, .faq-section, .smart-insights-section, .privacy-section, .contact-section {
+            padding: 60px 0;
+          }
+          .features-grid-custom, .privacy-grid {
+            grid-template-columns: 1fr;
+            gap: 20px;
+          }
+          .feature-card-custom, .privacy-card {
+            padding: 22px 18px;
+          }
+          .insights-card-stack {
+            width: 100%;
+            max-width: 300px;
+            height: 220px;
+          }
+          .focus-card {
+            padding: 18px;
+          }
+          .faq-header {
+            padding: 16px;
+          }
+          .faq-question {
+            font-size: 0.92rem;
+          }
+          .faq-answer {
+            padding: 0 16px 16px;
+            font-size: 0.88rem;
+          }
+          .footer-links-landing {
+            gap: 16px;
           }
         }
       `}</style>
