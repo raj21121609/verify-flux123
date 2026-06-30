@@ -1,4 +1,4 @@
-// utils/evzonesEngine.js
+// utils/verifyFluxEngine.js
 // ─────────────────────────────────────────────────────────────────────────────
 // V2 ARCHITECTURE OVERVIEW
 // ─────────────────────────
@@ -242,7 +242,7 @@ const fetchTransportKey = async (assetID, vaultBaseUrl, ingestToken = null) => {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export const processEvzonesVideo = async (file) => {
+export const processVerifyFluxVideo = async (file) => {
     if (!ffmpeg.loaded) await ffmpeg.load();
 
     ffmpeg.on('log',      ({ message })  => console.log('[FFmpeg]', message));
@@ -316,7 +316,7 @@ export const processEvzonesVideo = async (file) => {
 // ingestToken = HMAC(HMAC(masterKey, assetSecret), 'ingest')
 // We can't do the full HMAC here (masterKey is server-only), so instead
 // the server sends us the ingestToken in the /api/save response.
-// See EvzonesStudio.jsx — save.js returns { assetID, ingestToken }.
+// See VerifyFluxStudio.jsx — save.js returns { assetID, ingestToken }.
 export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToken) => {
     const VAULT_URL  = (vaultBaseUrl || 'https://verify-flux.vercel.app').replace(/\/$/, '');
     const codec      = data.codec      || 'avc1.42E01E';
@@ -369,7 +369,7 @@ function generateHtmlTemplate({ fileName, assetID, vaultUrl, codec, audioCodec,
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EVZONES SENTINEL: ${fileName}</title>
+    <title>VERIFY FLUX SENTINEL: ${fileName}</title>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
         body{background:linear-gradient(135deg,#0a0a0a,#1a1a1a);color:#fff;
@@ -405,7 +405,7 @@ function generateHtmlTemplate({ fileName, assetID, vaultUrl, codec, audioCodec,
 </head>
 <body>
     <div id="lock" class="lock">
-        <h2>&#x1F6E1;&#xFE0F; EVZONES PROTOCOL ACTIVE</h2>
+        <h2>&#x1F6E1;&#xFE0F; VERIFY FLUX ACTIVE</h2>
         <p id="msg">Secure Connection Established. Domain Verification Pending.</p>
         <button id="btn">INITIALIZE DECRYPTION</button>
         <p id="dbg"></p>

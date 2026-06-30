@@ -47,7 +47,7 @@ export default function AuthPage() {
                     {/* Logo mark */}
                     <div className="ap-logo">
                         <span className="ap-logo-mark">◈</span>
-                        <span className="ap-logo-name">EVZONES PROTOCOL</span>
+                        <span className="ap-logo-name">VERIFY FLUX</span>
                     </div>
 
                     {/* Tab switcher */}

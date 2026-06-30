@@ -2,7 +2,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // TWO CALL MODES
 // ──────────────
-// 1. INGEST MODE: called by evzonesEngine.js right after /api/save.
+// 1. INGEST MODE: called by verifyFluxEngine.js right after /api/save.
 //    Body includes `ingestToken` — an HMAC derived from assetSecret.
 //    Bypasses the domain whitelist. Lets the Studio encrypt tempKeys[].
 //

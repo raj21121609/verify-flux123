@@ -1,4 +1,4 @@
-# 🛡️ Evzones Protocol
+# 🛡️ Verify Flux
 
 **Military-Grade Video DRM Built for the Modern Web.**
 *Zero streaming costs. Client-side encryption. Instant global kill switch.*
@@ -11,7 +11,7 @@
 
 ## 📖 Overview
 
-**Evzones Protocol** transforms passive video files into active, self-defending assets. Instead of hosting massive video files on expensive CDNs, Evzones encrypts your video entirely in the browser, packages it into a single **self-decrypting HTML file**, and stores only a tiny cryptographic "brain" in the vault.
+**Verify Flux** transforms passive video files into active, self-defending assets. Instead of hosting massive video files on expensive CDNs, Verify Flux encrypts your video entirely in the browser, packages it into a single **self-decrypting HTML file**, and stores only a tiny cryptographic "brain" in the vault.
 
 **How it works:**
 1. **You** upload a video to the Studio.
@@ -52,7 +52,7 @@
 ## 📂 Project Structure
 
 ```plaintext
-evzones-protocol/
+verify-flux/
 ├── api/                       # Vercel Serverless Functions
 │   ├── checkpoint.js          # Viewer session heartbeat
 │   ├── dashboard.js           # Fetch user assets + live sessions
@@ -67,7 +67,7 @@ evzones-protocol/
 │   ├── context/               # AuthContext (Firebase), ThemeContext
 │   ├── pages/                 # Landing, Login, Studio, Dashboard, AppShell
 │   └── utils/
-│       └── evzonesEngine.js   # Core logic: FFmpeg slicing, encryption, HTML generation
+│       └── verifyFluxEngine.js   # Core logic: FFmpeg slicing, encryption, HTML generation
 ├── index.html
 ├── package.json
 ├── vite.config.js

@@ -1,7 +1,7 @@
-// src/pages/EvzonesStudio.jsx
+// src/pages/VerifyFluxStudio.jsx
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { processEvzonesVideo, generateSmartAsset } from '../utils/evzonesEngine';
+import { processVerifyFluxVideo, generateSmartAsset } from '../utils/verifyFluxEngine';
 import { useAuth } from '../context/AuthContext';
 
 const VAULT_URL = (() => {
@@ -51,7 +51,7 @@ function ProgressBar({ pct, label }) {
   );
 }
 
-export default function EvzonesStudio() {
+export default function VerifyFluxStudio() {
   const { user } = useAuth();
   const email = user?.email || '';
   const navigate = useNavigate();
@@ -156,14 +156,14 @@ export default function EvzonesStudio() {
     setError('');
     setResult(null);
     startConsoleIntercept();
-    addTerminalLog('$ evzones-cli --protect "' + file.name + '"', 'command');
-    addTerminalLog('Initializing Evzones protection engine...', 'system');
+    addTerminalLog('$ verify-flux-cli --protect "' + file.name + '"', 'command');
+    addTerminalLog('Initializing Verify Flux protection engine...', 'system');
     setBusy(true);
 
     try {
       setProgress({ pct: 0, label: 'Initializing…' });
       addTerminalLog('Loading FFmpeg WASM runtime...', 'system');
-      const data = await processEvzonesVideo(file, onProgress);
+      const data = await processVerifyFluxVideo(file, onProgress);
       addTerminalLog('Video processing complete — ' + data.segmentCount + ' segments created', 'success');
       setProgress({ pct: 93, label: 'Uploading to vault…' });
       addTerminalLog('Uploading initialization segment to vault...', 'system');
@@ -318,7 +318,7 @@ export default function EvzonesStudio() {
                 <span className="ev-dot yellow" />
                 <span className="ev-dot green" />
               </div>
-              <span className="ev-terminal-title">evzones-studio</span>
+              <span className="ev-terminal-title">verify-flux-studio</span>
             </div>
             <div className="ev-terminal-body" ref={terminalRef}>
               {terminalLogs.length === 0 && phase === 'idle' && (
