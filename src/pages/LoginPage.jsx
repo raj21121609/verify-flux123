@@ -245,30 +245,33 @@ export default function LoginPage() {
   const formVariants = {
     enter: (dir) => ({
       opacity: 0,
-      x: dir > 0 ? 32 : -32,
-      filter: "blur(6px)",
-      scale: 0.98
+      rotateY: dir > 0 ? 75 : -75,
+      z: -240,
+      rotateX: 10,
+      scale: 0.85
     }),
     center: {
       opacity: 1,
-      x: 0,
-      filter: "blur(0px)",
+      rotateY: 0,
+      z: 0,
+      rotateX: 0,
       scale: 1,
       transition: {
         type: "spring",
-        stiffness: 380,
-        damping: 30,
-        mass: 0.8
+        stiffness: 300,
+        damping: 26,
+        mass: 0.85
       }
     },
     exit: (dir) => ({
       opacity: 0,
-      x: dir > 0 ? -32 : 32,
-      filter: "blur(6px)",
-      scale: 0.98,
+      rotateY: dir > 0 ? -75 : 75,
+      z: -240,
+      rotateX: -10,
+      scale: 0.85,
       transition: {
-        duration: 0.16,
-        ease: [0.4, 0, 1, 1]
+        duration: 0.2,
+        ease: [0.32, 0, 0.67, 0]
       }
     })
   };
@@ -409,56 +412,57 @@ export default function LoginPage() {
               ))}
             </div>
 
-            {/* Directional Slide & Blur Cross-Fade Container */}
-            <motion.div style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}>
-              <AnimatePresence mode="wait" custom={direction}>
-                {mode === "login" ? (
-                  <motion.div
-                    key="login"
-                    custom={direction}
-                    variants={formVariants}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    style={{ display: "flex", flexDirection: "column", gap: "14px" }}
-                  >
-                    <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
-                    <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                      <motion.button onClick={()=>setShowForgot(true)} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
-                        style={{ padding: "6px 14px", borderRadius: "20px", background: "transparent", border: "1px solid var(--border)", fontSize: "10px", letterSpacing: "0.5px", fontFamily: "var(--font-sans)", fontWeight: 700, color: "var(--accent)", cursor: "pointer", textTransform: "uppercase" }}>
-                        Forgot Password?
-                      </motion.button>
-                    </div>
-                    <div style={{ height: "4px" }}/>
-                    <AmberButton onClick={handleSubmit} loading={loading}>Sign In</AmberButton>
-                    <ProtoBadge/>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="signup"
-                    custom={direction}
-                    variants={formVariants}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    style={{ display: "flex", flexDirection: "column", gap: "14px" }}
-                  >
-                    <Field icon={<UserIcon/>} label="Full Name" type="text" value={name} onChange={e=>setName(e.target.value)}/>
-                    <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
-                    <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
-                    {pwd.length > 0 && <PasswordRules password={pwd}/>}
-                    <Field icon={<LockIcon/>} label="Confirm Password" type="password" value={confirmPwd} onChange={e=>setConfirmPwd(e.target.value)}/>
-                    {pwdError && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>{pwdError}</motion.div>}
-                    {pwd && confirmPwd && pwd !== confirmPwd && !pwdError && <div style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>Passwords don't match</div>}
-                    <div style={{ height: "4px" }}/>
-                    <AmberButton onClick={handleSubmit} loading={loading}>Create Account</AmberButton>
-                    <ProtoBadge/>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-
+            {/* 3D Dimensional Portal & Seamless Cross-Fade Container */}
+            <div style={{ perspective: "1200px" }}>
+              <motion.div style={{ rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}>
+                <AnimatePresence mode="wait" custom={direction}>
+                  {mode === "login" ? (
+                    <motion.div
+                      key="login"
+                      custom={direction}
+                      variants={formVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      style={{ display: "flex", flexDirection: "column", gap: "14px", backfaceVisibility: "hidden" }}
+                    >
+                      <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
+                      <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
+                      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                        <motion.button onClick={()=>setShowForgot(true)} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }}
+                          style={{ padding: "6px 14px", borderRadius: "20px", background: "transparent", border: "1px solid var(--border)", fontSize: "10px", letterSpacing: "0.5px", fontFamily: "var(--font-sans)", fontWeight: 700, color: "var(--accent)", cursor: "pointer", textTransform: "uppercase" }}>
+                          Forgot Password?
+                        </motion.button>
+                      </div>
+                      <div style={{ height: "4px" }}/>
+                      <AmberButton onClick={handleSubmit} loading={loading}>Sign In</AmberButton>
+                      <ProtoBadge/>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="signup"
+                      custom={direction}
+                      variants={formVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      style={{ display: "flex", flexDirection: "column", gap: "14px", backfaceVisibility: "hidden" }}
+                    >
+                      <Field icon={<UserIcon/>} label="Full Name" type="text" value={name} onChange={e=>setName(e.target.value)}/>
+                      <Field icon={<EmailIcon/>} label="Email Address" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
+                      <Field icon={<LockIcon/>} label="Password" type="password" value={pwd} onChange={e=>setPwd(e.target.value)}/>
+                      {pwd.length > 0 && <PasswordRules password={pwd}/>}
+                      <Field icon={<LockIcon/>} label="Confirm Password" type="password" value={confirmPwd} onChange={e=>setConfirmPwd(e.target.value)}/>
+                      {pwdError && <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>{pwdError}</motion.div>}
+                      {pwd && confirmPwd && pwd !== confirmPwd && !pwdError && <div style={{ fontSize: "11px", color: "#ef4444", fontFamily: "var(--font-sans)", padding: "0 4px", marginTop: "-4px" }}>Passwords don't match</div>}
+                      <div style={{ height: "4px" }}/>
+                      <AmberButton onClick={handleSubmit} loading={loading}>Create Account</AmberButton>
+                      <ProtoBadge/>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+            </div>
           </div>
 
           <div className="film-strip-right" style={{ display: "flex" }}>
