@@ -21,10 +21,39 @@ export default function Landing() {
   const [invoiceAmount, setInvoiceAmount] = useState(20);
   const [invoiceCreated, setInvoiceCreated] = useState(false);
 
+  // Visual & Interactive Hero states
+  const landingRootRef = useRef(null);
+  const [dashboardTab, setDashboardTab] = useState("overview");
+  const [demoLocked, setDemoLocked] = useState(true);
+  const [allowedSites, setAllowedSites] = useState(["creators-portal.io", "exclusive-streams.com"]);
+  const [newSiteInput, setNewSiteInput] = useState("");
+  const [liveStats, setLiveStats] = useState({
+    protectedToday: 14820,
+    leaksBlocked: 3912,
+  });
+
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (landingRootRef.current) {
+        const rect = landingRootRef.current.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        landingRootRef.current.style.setProperty('--mouse-x', `${x}px`);
+        landingRootRef.current.style.setProperty('--mouse-y', `${y}px`);
+      }
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
   useEffect(() => {
     const id = setInterval(() => {
       setWaitlistCount(c => c + (Math.random() > 0.7 ? 1 : 0));
-    }, 4000);
+      setLiveStats(s => ({
+        protectedToday: s.protectedToday + (Math.random() > 0.5 ? 1 : 0),
+        leaksBlocked: s.leaksBlocked + (Math.random() > 0.7 ? 1 : 0),
+      }));
+    }, 3000);
     return () => clearInterval(id);
   }, []);
 
@@ -55,7 +84,13 @@ export default function Landing() {
   ];
 
   return (
-    <div className="landing-root">
+    <div className="landing-root" ref={landingRootRef}>
+      {/* Subtle Grid Noise Texture */}
+      <div className="bg-grid-texture" />
+
+      {/* Cursor-follow Spotlight Effect */}
+      <div className="cursor-spotlight" />
+
       {/* Decorative Floating Glowing Blobs */}
       <div className="glow-backdrop" />
       <div className="glow-backdrop secondary-glow" />
@@ -102,9 +137,18 @@ export default function Landing() {
 
       {/* ── HERO SECTION ── */}
       <header className="hero-section">
+        {/* Animated Gradient Glow Behind Headline */}
+        <div className="headline-glow-container">
+          <div className="headline-glow-blob-1" />
+          <div className="headline-glow-blob-2" />
+        </div>
+
         <div className="container hero-container">
           <div className="badge-wrapper">
-            <span className="capsule-badge">Simple video protection for creators & teams ✨</span>
+            <span className="capsule-badge shimmer-badge">
+              <span className="badge-shield-icon">🛡️</span>
+              <span>Simple video protection for creators & teams ✨</span>
+            </span>
           </div>
 
           <h1 className="hero-title">
@@ -116,53 +160,149 @@ export default function Landing() {
           </p>
 
           <div className="hero-actions">
-            <Link to="/login?tab=signup" className="waitlist-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '48px', padding: '0 32px', borderRadius: '30px' }}>
-              Get Started &gt;
+            <Link to="/login?tab=signup" className="waitlist-btn hero-main-btn" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: '52px', padding: '0 36px', borderRadius: '30px' }}>
+              <span>Get Started</span>
+              <span className="btn-arrow" style={{ marginLeft: '8px' }}>&rarr;</span>
             </Link>
             <button className="who-is-btn" onClick={() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })}>
               Who is it for &gt;
             </button>
           </div>
 
+          {/* Dynamic Live Stats Strip */}
+          <div className="hero-live-stats">
+            <div className="stat-strip-item">
+              <span className="live-pulse-dot" />
+              <span className="strip-num">{liveStats.protectedToday.toLocaleString()}</span>
+              <span className="strip-lbl">Videos Protected Today</span>
+            </div>
+            <div className="strip-divider" />
+            <div className="stat-strip-item">
+              <span className="strip-num text-red-glow">{liveStats.leaksBlocked.toLocaleString()}</span>
+              <span className="strip-lbl">Unauthorized Leaks Blocked</span>
+            </div>
+            <div className="strip-divider" />
+            <div className="stat-strip-item">
+              <span className="strip-num text-blue-glow">AES-256</span>
+              <span className="strip-lbl">Zero-Knowledge Lock</span>
+            </div>
+          </div>
+
           {/* Floating Interactive Cockpit Preview */}
-          <div className="cockpit-preview-wrapper">
+          <div className="cockpit-preview-wrapper animate-in-scroll">
             <div className="cockpit-glow" />
             <div className="cockpit-mock">
+              {/* Scan-line / Encryption visual overlay */}
+              <div className="scanline-overlay" />
+
               <div className="mock-header">
                 <div className="mock-dots"><span/><span/><span/></div>
-                <div className="mock-title">Verify Flux Dashboard</div>
+                <div className="mock-title-bar">
+                  <span className="mock-title">Verify Flux Security Engine</span>
+                  <span className="mock-security-badge">🛡️ Protection Active</span>
+                </div>
               </div>
               <div className="mock-body">
                 <div className="mock-sidebar">
-                  <div className="sidebar-item active">📊 Overview</div>
-                  <div className="sidebar-item">🔑 Access Rules</div>
-                  <div className="sidebar-item">🎬 Video Library</div>
-                  <div className="sidebar-item">🌐 Allowed Websites</div>
-                  <div className="sidebar-item">🚨 Security Alerts</div>
+                  <div className={`sidebar-item ${dashboardTab === 'overview' ? 'active' : ''}`} onClick={() => setDashboardTab('overview')}>📊 Overview</div>
+                  <div className={`sidebar-item ${dashboardTab === 'player' ? 'active' : ''}`} onClick={() => setDashboardTab('player')}>
+                    🎬 Live Player Demo <span className="live-tag">LIVE</span>
+                  </div>
+                  <div className={`sidebar-item ${dashboardTab === 'rules' ? 'active' : ''}`} onClick={() => setDashboardTab('rules')}>🔑 Access Rules</div>
+                  <div className="sidebar-item" onClick={() => setDashboardTab('overview')}>🌐 Allowed Websites</div>
+                  <div className="sidebar-item" onClick={() => setDashboardTab('overview')}>🚨 Security Alerts</div>
                 </div>
                 <div className="mock-content">
-                  <div className="content-stats">
-                    <div className="stat-card">
-                      <span className="stat-label">Protected Videos</span>
-                      <span className="stat-value">24 <span className="stat-trend">Active</span></span>
+                  {dashboardTab === 'overview' && (
+                    <>
+                      <div className="content-stats">
+                        <div className="stat-card">
+                          <span className="stat-label">Protected Videos</span>
+                          <span className="stat-value">24 <span className="stat-trend">Active</span></span>
+                        </div>
+                        <div className="stat-card">
+                          <span className="stat-label">Verified Streams</span>
+                          <span className="stat-value">99.9%</span>
+                        </div>
+                        <div className="stat-card">
+                          <span className="stat-label">Blocked Downloads</span>
+                          <span className="stat-value" style={{ color: '#ef4444' }}>12</span>
+                        </div>
+                      </div>
+                      <div className="mock-chart-container">
+                        <div className="chart-bar" style={{height: '40%'}}/>
+                        <div className="chart-bar" style={{height: '65%'}}/>
+                        <div className="chart-bar" style={{height: '50%'}}/>
+                        <div className="chart-bar" style={{height: '85%'}}/>
+                        <div className="chart-bar" style={{height: '70%'}}/>
+                        <div className="chart-bar" style={{height: '95%'}}/>
+                      </div>
+                    </>
+                  )}
+
+                  {dashboardTab === 'player' && (
+                    <div className="demo-player-container">
+                      <div className={`demo-player-screen ${demoLocked ? 'is-locked' : 'is-unlocked'}`}>
+                        {demoLocked ? (
+                          <div className="player-locked-overlay">
+                            <div className="lock-icon-bounce">🔒</div>
+                            <h4 className="locked-title">Stream Encrypted & Locked</h4>
+                            <p className="locked-desc">Playback blocked for unapproved domain: <code>unverified-embed.net</code></p>
+                            <button className="demo-action-btn unlock-btn" onClick={() => setDemoLocked(false)}>
+                              Verify Passkey & Unlock &rarr;
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="player-unlocked-overlay">
+                            <div className="watermark-badge">🛡️ Verified Stream • Viewer #4928</div>
+                            <div className="play-btn-circle">▶</div>
+                            <div className="stream-footer">
+                              <span>Master_Final_Cut_4K.mp4</span>
+                              <span className="stream-status">Encrypted Stream ✓</span>
+                            </div>
+                            <button className="demo-action-btn lock-btn" onClick={() => setDemoLocked(true)}>
+                              Simulate Kill Switch (Revoke Access)
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="stat-card">
-                      <span className="stat-label">Verified Streams</span>
-                      <span className="stat-value">99.9%</span>
+                  )}
+
+                  {dashboardTab === 'rules' && (
+                    <div className="demo-rules-container">
+                      <div className="rules-header">
+                        <h4>Domain Whitelist Guard</h4>
+                        <span className="rules-status">Active Protection</span>
+                      </div>
+                      <div className="rules-list">
+                        {allowedSites.map((site, index) => (
+                          <div key={index} className="rule-item">
+                            <span className="rule-domain">🌐 {site}</span>
+                            <span className="rule-allowed">Allowed ✓</span>
+                          </div>
+                        ))}
+                        <div className="rule-item blocked-demo">
+                          <span className="rule-domain">⚠️ torrent-leaks-site.org</span>
+                          <span className="rule-blocked">Blocked ✕</span>
+                        </div>
+                      </div>
+                      <div className="rule-input-row">
+                        <input 
+                          type="text" 
+                          placeholder="Add website (e.g., mydomain.com)..." 
+                          value={newSiteInput}
+                          onChange={e => setNewSiteInput(e.target.value)}
+                        />
+                        <button onClick={() => {
+                          if (newSiteInput.trim()) {
+                            setAllowedSites([...allowedSites, newSiteInput.trim()]);
+                            setNewSiteInput("");
+                          }
+                        }}>+ Allow</button>
+                      </div>
                     </div>
-                    <div className="stat-card">
-                      <span className="stat-label">Blocked Downloads</span>
-                      <span className="stat-value" style={{ color: '#ef4444' }}>12</span>
-                    </div>
-                  </div>
-                  <div className="mock-chart-container">
-                    <div className="chart-bar" style={{height: '40%'}}/>
-                    <div className="chart-bar" style={{height: '65%'}}/>
-                    <div className="chart-bar" style={{height: '50%'}}/>
-                    <div className="chart-bar" style={{height: '85%'}}/>
-                    <div className="chart-bar" style={{height: '70%'}}/>
-                    <div className="chart-bar" style={{height: '95%'}}/>
-                  </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -589,7 +729,393 @@ export default function Landing() {
           padding: 12px 20px;
           display: flex;
           align-items: center;
-          gap: 16px;
+          justify-content: space-between;
+        }
+        .mock-title-bar {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .mock-security-badge {
+          font-size: 0.68rem;
+          background: rgba(16, 185, 129, 0.15);
+          color: #10b981;
+          border: 1px solid rgba(16, 185, 129, 0.3);
+          padding: 2px 8px;
+          border-radius: 12px;
+          font-weight: 700;
+        }
+        /* ── NEW VISUAL POLISH & MICRO-INTERACTIONS ── */
+        .landing-root {
+          --mouse-x: 50%;
+          --mouse-y: 300px;
+        }
+        .bg-grid-texture {
+          position: absolute;
+          inset: 0;
+          background-size: 36px 36px;
+          background-image: 
+            linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+          mask-image: radial-gradient(circle at 50% 250px, black 30%, transparent 85%);
+          -webkit-mask-image: radial-gradient(circle at 50% 250px, black 30%, transparent 85%);
+          pointer-events: none;
+          z-index: 0;
+        }
+        .cursor-spotlight {
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(650px circle at var(--mouse-x) var(--mouse-y), rgba(0, 98, 255, 0.07), transparent 75%);
+          pointer-events: none;
+          z-index: 1;
+        }
+        .headline-glow-container {
+          position: absolute;
+          top: 80px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 700px;
+          height: 350px;
+          pointer-events: none;
+          z-index: 0;
+        }
+        .headline-glow-blob-1 {
+          position: absolute;
+          width: 420px; height: 280px;
+          background: radial-gradient(circle, rgba(0, 98, 255, 0.28) 0%, transparent 70%);
+          filter: blur(65px);
+          animation: driftBlob1 12s infinite alternate ease-in-out;
+        }
+        .headline-glow-blob-2 {
+          position: absolute;
+          width: 380px; height: 260px;
+          left: 220px; top: 40px;
+          background: radial-gradient(circle, rgba(147, 51, 234, 0.25) 0%, transparent 70%);
+          filter: blur(65px);
+          animation: driftBlob2 15s infinite alternate ease-in-out;
+        }
+        @keyframes driftBlob1 {
+          0% { transform: translate(-40px, -20px) scale(0.9); }
+          100% { transform: translate(50px, 30px) scale(1.15); }
+        }
+        @keyframes driftBlob2 {
+          0% { transform: translate(40px, 20px) scale(1.1); }
+          100% { transform: translate(-50px, -20px) scale(0.85); }
+        }
+        .shimmer-badge {
+          position: relative;
+          background: rgba(15, 23, 42, 0.9);
+          border: 1px solid rgba(0, 98, 255, 0.45);
+          box-shadow: 0 0 20px rgba(0, 98, 255, 0.22), inset 0 0 12px rgba(0, 98, 255, 0.12);
+          animation: pulseBorder 3.5s infinite alternate ease-in-out;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          overflow: hidden;
+        }
+        .shimmer-badge::before {
+          content: '';
+          position: absolute;
+          top: -50%; left: -50%; width: 200%; height: 200%;
+          background: linear-gradient(60deg, transparent 40%, rgba(255, 255, 255, 0.18) 50%, transparent 60%);
+          animation: shimmerSlide 4.5s infinite linear;
+        }
+        @keyframes shimmerSlide {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(100%); }
+        }
+        @keyframes pulseBorder {
+          0% { border-color: rgba(0, 98, 255, 0.35); box-shadow: 0 0 15px rgba(0, 98, 255, 0.15); }
+          100% { border-color: rgba(147, 51, 234, 0.65); box-shadow: 0 0 28px rgba(147, 51, 234, 0.38); }
+        }
+        .badge-shield-icon {
+          font-size: 1.1em;
+          animation: floatShield 2s infinite alternate ease-in-out;
+        }
+        @keyframes floatShield {
+          0% { transform: translateY(0px) scale(1); }
+          100% { transform: translateY(-2px) scale(1.15); }
+        }
+        .hero-main-btn {
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+          box-shadow: 0 4px 15px rgba(0, 98, 255, 0.45);
+          position: relative;
+          overflow: hidden;
+        }
+        .hero-main-btn:hover {
+          transform: translateY(-3px) scale(1.04);
+          background: #1c72ff !important;
+          box-shadow: 0 10px 30px rgba(0, 98, 255, 0.75), 0 0 20px rgba(147, 51, 234, 0.45);
+        }
+        .btn-arrow {
+          display: inline-block;
+          transition: transform 0.25s ease;
+        }
+        .hero-main-btn:hover .btn-arrow {
+          transform: translateX(4px);
+        }
+        .who-is-btn {
+          transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+        .who-is-btn:hover {
+          transform: translateY(-2px) scale(1.02);
+          border-color: rgba(255, 255, 255, 0.35);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+        .hero-live-stats {
+          display: inline-flex;
+          align-items: center;
+          gap: 24px;
+          background: rgba(15, 23, 42, 0.75);
+          border: 1px solid var(--border);
+          padding: 12px 28px;
+          border-radius: 40px;
+          margin-top: 10px;
+          margin-bottom: 40px;
+          backdrop-filter: blur(12px);
+          box-shadow: var(--shadow-md);
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .stat-strip-item {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .live-pulse-dot {
+          width: 8px; height: 8px;
+          border-radius: 50%;
+          background: #10b981;
+          box-shadow: 0 0 10px #10b981;
+          animation: livePulse 1.5s infinite;
+        }
+        @keyframes livePulse {
+          0% { transform: scale(0.95); opacity: 0.8; }
+          50% { transform: scale(1.3); opacity: 1; }
+          100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .strip-num {
+          font-weight: 800;
+          font-size: 0.95rem;
+          color: var(--text-primary);
+          font-family: var(--font-mono);
+        }
+        .text-red-glow {
+          color: #f87171;
+          text-shadow: 0 0 10px rgba(248, 113, 113, 0.4);
+        }
+        .text-blue-glow {
+          color: #60a5fa;
+          text-shadow: 0 0 10px rgba(96, 165, 250, 0.4);
+        }
+        .strip-lbl {
+          font-size: 0.78rem;
+          color: var(--text-secondary);
+        }
+        .strip-divider {
+          width: 1px; height: 18px;
+          background: var(--border);
+        }
+        .animate-in-scroll {
+          animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes fadeInUp {
+          from { opacity: 0; transform: translateY(40px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .scanline-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+          background-size: 100% 4px, 6px 100%;
+          pointer-events: none;
+          z-index: 5;
+          opacity: 0.45;
+        }
+        .live-tag {
+          font-size: 0.6rem;
+          background: var(--accent);
+          color: white;
+          padding: 1px 6px;
+          border-radius: 8px;
+          margin-left: 6px;
+          font-weight: 700;
+          animation: pulseTag 2s infinite;
+        }
+        @keyframes pulseTag {
+          0% { opacity: 0.85; }
+          50% { opacity: 1; transform: scale(1.05); }
+          100% { opacity: 0.85; }
+        }
+        .demo-player-container, .demo-rules-container {
+          width: 100%; height: 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+        }
+        .demo-player-screen {
+          width: 100%; height: 230px;
+          border-radius: 12px;
+          border: 1px solid var(--border);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+          overflow: hidden;
+          transition: all 0.4s ease;
+        }
+        .demo-player-screen.is-locked {
+          background: radial-gradient(circle at center, rgba(239, 68, 68, 0.15), rgba(15, 23, 42, 0.95));
+          border-color: rgba(239, 68, 68, 0.4);
+        }
+        .demo-player-screen.is-unlocked {
+          background: radial-gradient(circle at center, rgba(16, 185, 129, 0.15), rgba(15, 23, 42, 0.95));
+          border-color: rgba(16, 185, 129, 0.4);
+        }
+        .player-locked-overlay, .player-unlocked-overlay {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          text-align: center;
+          gap: 10px;
+          padding: 20px;
+        }
+        .lock-icon-bounce {
+          font-size: 2.5rem;
+          animation: lockShake 3s infinite ease-in-out;
+        }
+        @keyframes lockShake {
+          0%, 90%, 100% { transform: rotate(0deg); }
+          92% { transform: rotate(-10deg) scale(1.1); }
+          95% { transform: rotate(10deg) scale(1.1); }
+          98% { transform: rotate(-5deg); }
+        }
+        .locked-title {
+          font-size: 1.1rem;
+          font-weight: 800;
+          color: #f87171;
+          margin: 0;
+        }
+        .locked-desc {
+          font-size: 0.8rem;
+          color: var(--text-secondary);
+          margin: 0;
+        }
+        .locked-desc code {
+          background: rgba(239, 68, 68, 0.2);
+          color: #fca5a5;
+          padding: 2px 6px;
+          border-radius: 4px;
+        }
+        .demo-action-btn {
+          padding: 8px 18px;
+          border-radius: 20px;
+          font-size: 0.78rem;
+          font-weight: 700;
+          cursor: pointer;
+          border: none;
+          transition: transform 0.2s;
+        }
+        .demo-action-btn:hover {
+          transform: scale(1.05);
+        }
+        .unlock-btn {
+          background: var(--accent);
+          color: white;
+          box-shadow: 0 4px 12px rgba(0, 98, 255, 0.4);
+        }
+        .lock-btn {
+          background: rgba(239, 68, 68, 0.2);
+          color: #f87171;
+          border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+        .watermark-badge {
+          position: absolute;
+          top: 12px; left: 12px;
+          font-size: 0.65rem;
+          background: rgba(0, 0, 0, 0.6);
+          color: #10b981;
+          padding: 4px 10px;
+          border-radius: 12px;
+          border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+        .play-btn-circle {
+          width: 56px; height: 56px;
+          border-radius: 50%;
+          background: var(--accent);
+          color: white;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 1.4rem;
+          box-shadow: 0 0 25px rgba(0, 98, 255, 0.6);
+          cursor: pointer;
+        }
+        .stream-footer {
+          display: flex;
+          gap: 12px;
+          font-size: 0.75rem;
+          color: var(--text-secondary);
+          align-items: center;
+        }
+        .stream-status {
+          color: #10b981;
+          font-weight: 700;
+        }
+        .rules-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 12px;
+        }
+        .rules-header h4 {
+          margin: 0; font-size: 0.95rem; color: var(--text-primary);
+        }
+        .rules-status {
+          font-size: 0.7rem; color: #10b981; background: rgba(16, 185, 129, 0.15); padding: 2px 8px; border-radius: 10px;
+        }
+        .rules-list {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          margin-bottom: 14px;
+        }
+        .rule-item {
+          display: flex;
+          justify-content: space-between;
+          background: var(--bg-primary);
+          padding: 8px 12px;
+          border-radius: 8px;
+          border: 1px solid var(--border);
+          font-size: 0.78rem;
+        }
+        .rule-allowed { color: #10b981; font-weight: 700; }
+        .rule-blocked { color: #ef4444; font-weight: 700; }
+        .blocked-demo { border-color: rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.05); }
+        .rule-input-row {
+          display: flex;
+          gap: 8px;
+        }
+        .rule-input-row input {
+          flex: 1;
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 20px;
+          padding: 6px 14px;
+          color: var(--text-primary);
+          font-size: 0.75rem;
+          outline: none;
+        }
+        .rule-input-row button {
+          background: var(--accent);
+          color: white;
+          border: none;
+          padding: 6px 14px;
+          border-radius: 20px;
+          font-size: 0.75rem;
+          font-weight: 700;
+          cursor: pointer;
         }
         .mock-dots {
           display: flex;
