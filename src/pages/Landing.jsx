@@ -108,8 +108,7 @@ export default function Landing() {
           </div>
 
           <h1 className="hero-title">
-            Share Your Videos Safely.<br />
-            Control Who Watches.
+            Your Content Stays Yours.
           </h1>
 
           <p className="hero-description">
