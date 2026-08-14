@@ -1,7 +1,7 @@
 // src/pages/VerifyFluxStudio.jsx
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { processVerifyFluxVideo, generateSmartAsset } from '../utils/verifyFluxEngine';
+import { processVerifyFluxVideo, generateSmartAsset, cleanupOPFS } from '../utils/verifyFluxEngine';
 import { useAuth } from '../context/AuthContext';
 
 const VAULT_URL = (() => {
@@ -62,7 +62,7 @@ export default function VerifyFluxStudio() {
   const [whitelist, setWhitelist] = useState('');
   const [phase, setPhase] = useState('idle');   // idle | processing | ready | error
   const [progress, setProgress] = useState({ pct: 0, label: '' });
-  const [result, setResult] = useState(null);    // { htmlBlob, assetID, fileName }
+  const [result, setResult] = useState(null);    // { opfsHandle, assetID, fileName, generatedFileName }
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -196,10 +196,10 @@ export default function VerifyFluxStudio() {
 
       setProgress({ pct: 96, label: 'Building smart asset…' });
       addTerminalLog('Building self-defending HTML asset...', 'system');
-      const htmlBlob = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
+      const opfsHandle = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
 
       const generatedFileName = `${file.name.replace(/\.[^/.]+$/, '')}.html`;
-      setResult({ htmlBlob, assetID, fileName: file.name, generatedFileName });
+      setResult({ opfsHandle, assetID, fileName: file.name, generatedFileName });
       setPhase('ready');
       setProgress({ pct: 100, label: 'Complete' });
       addTerminalLog('Asset compiled successfully → ' + generatedFileName, 'success');
@@ -398,12 +398,29 @@ export default function VerifyFluxStudio() {
           </div>
           <button
             onClick={async () => {
-              const url = URL.createObjectURL(result.htmlBlob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = result.generatedFileName;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 10000);
+              try {
+                // Chrome/Edge: stream directly to disk via File System Access API
+                const savePicker = await window.showSaveFilePicker({
+                  suggestedName: result.generatedFileName,
+                  types: [{ description: 'HTML File', accept: { 'text/html': ['.html'] } }]
+                });
+                const dest = await savePicker.createWritable();
+                const src = await result.opfsHandle.getFile();
+                await src.stream().pipeTo(dest);
+              } catch (e) {
+                if (e.name === 'AbortError') return; // User cancelled picker
+                // Fallback for Firefox/Safari: createObjectURL
+                const file = await result.opfsHandle.getFile();
+                const url = URL.createObjectURL(file);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = result.generatedFileName;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 30000);
+              } finally {
+                // Clean up OPFS temporary files after download
+                await cleanupOPFS();
+              }
             }}
             className="ev-download-btn"
           >
