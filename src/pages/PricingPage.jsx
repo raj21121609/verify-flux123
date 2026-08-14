@@ -15,6 +15,27 @@ export default function PricingPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [razorpayReady, setRazorpayReady] = useState(!!window.Razorpay);
+
+  // Dynamically load Razorpay checkout SDK (not loaded globally to avoid COEP conflicts)
+  useEffect(() => {
+    if (window.Razorpay) {
+      setRazorpayReady(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => setRazorpayReady(true);
+    script.onerror = () => setError('Failed to load Razorpay checkout. Please refresh the page.');
+    document.head.appendChild(script);
+    return () => {
+      // Cleanup on unmount if still loading
+      if (!window.Razorpay) {
+        document.head.removeChild(script);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     async function checkStatus() {
@@ -35,8 +56,8 @@ export default function PricingPage() {
   }, [user?.email]);
 
   const handleCheckout = async () => {
-    if (!window.Razorpay) {
-      setError('Razorpay checkout SDK not loaded. Please check your internet connection and refresh.');
+    if (!razorpayReady || !window.Razorpay) {
+      setError('Razorpay checkout is still loading. Please wait a moment and try again.');
       return;
     }
     setLoading(true);
