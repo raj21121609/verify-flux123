@@ -191,7 +191,7 @@ export default function HomePage() {
                                 name: 'Free',
                                 price: '$0',
                                 period: 'forever',
-                                features: ['Up to 500MB per asset', '5 protected assets', 'Domain whitelist', 'Kill switch', 'Basic analytics'],
+                                features: ['Up to 5GB per asset', '5 protected assets', 'Domain whitelist', 'Kill switch', 'Basic analytics'],
                                 cta: 'Start Free',
                                 href: '/auth?tab=signup',
                                 highlight: false

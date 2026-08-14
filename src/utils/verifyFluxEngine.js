@@ -51,7 +51,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
-import { fetchFile } from '@ffmpeg/util';
+// fetchFile removed — we use WORKERFS mount for zero-copy input instead
 
 const ffmpeg = new FFmpeg();
 
@@ -175,6 +175,53 @@ const splitFragmentedMp4 = (uint8) => {
     return { brainBytes: uint8.slice(0, splitIndex), brickBytes: uint8.slice(splitIndex) };
 };
 
+// ─── OPFS Helpers ─────────────────────────────────────────────────────────────
+
+// Walk MP4 top-level boxes from an OPFS file to find the brain/brick split point.
+// Reads only 8-byte box headers, then extracts the brain (small) into memory.
+// Returns { brainBytes, brickOffset } — brickOffset is where moof/mdat starts.
+const splitFragmentedMp4FromOPFS = async (fileHandle) => {
+    const file = await fileHandle.getFile();
+    let offset = 0, splitIndex = -1, foundMoov = false;
+    const log = [];
+    while (offset < file.size - 8) {
+        const headerBuf = await file.slice(offset, offset + 8).arrayBuffer();
+        const header = new Uint8Array(headerBuf);
+        const size = readUint32(header, 0);
+        const type = String.fromCharCode(header[4], header[5], header[6], header[7]);
+        log.push('  offset=' + offset + ' type=' + type + ' size=' + size);
+        if (type === 'moov') foundMoov = true;
+        if (type === 'moof' || type === 'mdat') { splitIndex = offset; break; }
+        if (size < 8) break;
+        offset += size;
+    }
+    console.log('[Engine] OPFS Box walk:\n' + log.join('\n'));
+    if (splitIndex === -1) throw new Error(
+        'Failed to locate moof/mdat in OPFS file. ' +
+        (foundMoov ? 'moov found but no moof.' : 'moov not found — FFmpeg output corrupt?')
+    );
+    // Extract brain (everything before split point) into memory — typically 50KB–2MB
+    const brainBuf = await file.slice(0, splitIndex).arrayBuffer();
+    const brainBytes = new Uint8Array(brainBuf);
+    return { brainBytes, brickOffset: splitIndex };
+};
+
+// Names of temporary OPFS files used during processing.
+const OPFS_FILES = ['vf_defrag.mp4', 'vf_fragmented.mp4', 'vf_encrypted.bin', 'vf_output.html'];
+
+// Clean up all temporary OPFS files created during processing.
+export const cleanupOPFS = async () => {
+    try {
+        const root = await navigator.storage.getDirectory();
+        for (const name of OPFS_FILES) {
+            try { await root.removeEntry(name); } catch (e) { /* file may not exist */ }
+        }
+        console.log('[Engine] OPFS cleanup complete');
+    } catch (e) {
+        console.warn('[Engine] OPFS cleanup failed:', e);
+    }
+};
+
 // AES-CTR encrypt a single segment.
 // Zero IV is safe here because each segment has its own unique random key.
 const aesEncryptSegment = async (plain, keyBytes) => {
@@ -248,62 +295,104 @@ export const processVerifyFluxVideo = async (file) => {
     ffmpeg.on('log',      ({ message })  => console.log('[FFmpeg]', message));
     ffmpeg.on('progress', ({ progress }) => console.log('[FFmpeg]', Math.round(progress * 100) + '%'));
 
-    console.log('[Engine] Input:', file.name, (file.size / 1024 / 1024).toFixed(1), 'MB');
-    await ffmpeg.writeFile('input.mp4', await fetchFile(file));
+    const opfsRoot = await navigator.storage.getDirectory();
 
+    console.log('[Engine] Input:', file.name, (file.size / 1024 / 1024).toFixed(1), 'MB');
+
+    // ── Mount input via WORKERFS (zero-copy — FFmpeg reads from disk, not RAM) ──
+    await ffmpeg.createDir('/input');
+    await ffmpeg.mount('WORKERFS', { files: [file] }, '/input');
+    const inputPath = '/input/' + file.name;
+
+    // ── Pass 1: defragment ──────────────────────────────────────────────────
     console.log('[Engine] Pass 1: defragmenting...');
     await ffmpeg.exec([
-        '-i', 'input.mp4', '-map', '0:v:0', '-map', '0:a:0',
+        '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0',
         '-c', 'copy', '-map_metadata', '-1', '-ignore_unknown',
         '-movflags', '+faststart', '-fflags', '+genpts', 'defrag.mp4'
     ]);
 
+    // Shuttle defrag output to OPFS, free WASM FS memory
+    console.log('[Engine] Shuttling pass 1 output to OPFS...');
+    const defragData = await ffmpeg.readFile('defrag.mp4');
+    const defragHandle = await opfsRoot.getFileHandle('vf_defrag.mp4', { create: true });
+    const defragWritable = await defragHandle.createWritable();
+    await defragWritable.write(defragData);
+    await defragWritable.close();
+    await ffmpeg.deleteFile('defrag.mp4');
+    // Unmount WORKERFS input to free resources
+    await ffmpeg.unmount('/input');
+    await ffmpeg.deleteDir('/input');
+
+    // ── Pass 2: fragment ────────────────────────────────────────────────────
+    // Read OPFS defrag file back as a File, write to WASM FS for pass 2
     console.log('[Engine] Pass 2: fragmenting...');
+    const defragFile = await defragHandle.getFile();
+    const defragBytes = new Uint8Array(await defragFile.arrayBuffer());
+    await ffmpeg.writeFile('defrag_in.mp4', defragBytes);
+    // Free the JS copy immediately
+    // (defragBytes will be GC'd after this scope)
+
     await ffmpeg.exec([
-        '-i', 'defrag.mp4', '-map', '0:v:0', '-map', '0:a:0',
+        '-i', 'defrag_in.mp4', '-map', '0:v:0', '-map', '0:a:0',
         '-c:v', 'copy', '-c:a', 'copy', '-map_metadata', '-1',
         '-movflags', 'frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset',
         '-frag_duration', '2000000', '-brand', 'isom', '-use_editlist', '0',
         'fragmented.mp4'
     ]);
 
-    const data  = await ffmpeg.readFile('fragmented.mp4');
-    const uint8 = new Uint8Array(data.buffer);
-    console.log('[Engine] FFmpeg output:', uint8.length, 'bytes');
+    // Shuttle fragmented output to OPFS, free WASM FS memory
+    console.log('[Engine] Shuttling pass 2 output to OPFS...');
+    const fragData = await ffmpeg.readFile('fragmented.mp4');
+    const fragHandle = await opfsRoot.getFileHandle('vf_fragmented.mp4', { create: true });
+    const fragWritable = await fragHandle.createWritable();
+    await fragWritable.write(fragData);
+    await fragWritable.close();
+    await ffmpeg.deleteFile('fragmented.mp4');
+    await ffmpeg.deleteFile('defrag_in.mp4');
+    // Also clean up OPFS defrag (no longer needed)
+    try { await opfsRoot.removeEntry('vf_defrag.mp4'); } catch (e) { /* ok */ }
 
-    const { brainBytes: rawBrain, brickBytes } = splitFragmentedMp4(uint8);
+    // ── Split brain/brick from OPFS ─────────────────────────────────────────
+    console.log('[Engine] Splitting brain/brick from OPFS...');
+    const { brainBytes: rawBrain, brickOffset } = await splitFragmentedMp4FromOPFS(fragHandle);
     const brainBytes = removeUdtaFromBrain(patchFtypBrand(rawBrain));
     const codec      = detectCodec(brainBytes);
     const audioCodec = detectAudioCodec(brainBytes);
 
-    // Encrypt each segment with a unique random AES key
-    console.log('[Engine] Encrypting segments...');
+    // ── Encrypt segment-by-segment to OPFS ──────────────────────────────────
+    console.log('[Engine] Encrypting segments to OPFS...');
+    const fragFile   = await fragHandle.getFile();
+    const brickSize  = fragFile.size - brickOffset;
+    const totalSegments = Math.ceil(brickSize / SEGMENT_SIZE);
     const tempKeys = [];   // Array of hex strings, one per segment
-    const encSegments = [];
 
-    const totalSegments = Math.ceil(brickBytes.length / SEGMENT_SIZE);
+    const encHandle   = await opfsRoot.getFileHandle('vf_encrypted.bin', { create: true });
+    const encWritable = await encHandle.createWritable();
+
     for (let i = 0; i < totalSegments; i++) {
-        const start = i * SEGMENT_SIZE;
-        const end   = Math.min(start + SEGMENT_SIZE, brickBytes.length);
-        const plain = brickBytes.slice(start, end);
-        const key   = crypto.getRandomValues(new Uint8Array(32));
-        const enc   = await aesEncryptSegment(plain, key);
-        encSegments.push(enc);
+        const segStart = brickOffset + (i * SEGMENT_SIZE);
+        const segEnd   = Math.min(segStart + SEGMENT_SIZE, fragFile.size);
+        // Read one 2MB segment from OPFS
+        const plainBuf = await fragFile.slice(segStart, segEnd).arrayBuffer();
+        const plain    = new Uint8Array(plainBuf);
+        const key      = crypto.getRandomValues(new Uint8Array(32));
+        const enc      = await aesEncryptSegment(plain, key);
+        // Append encrypted segment to OPFS output
+        await encWritable.write(enc);
         tempKeys.push([...key].map(b => b.toString(16).padStart(2, '0')).join(''));
     }
+    await encWritable.close();
 
-    // Stitch segments into one encrypted brick Uint8Array
-    const totalEncSize = encSegments.reduce((a, s) => a + s.length, 0);
-    const encBrick     = new Uint8Array(totalEncSize);
-    let off = 0;
-    for (const seg of encSegments) { encBrick.set(seg, off); off += seg.length; }
+    // Clean up OPFS fragmented file (no longer needed)
+    try { await opfsRoot.removeEntry('vf_fragmented.mp4'); } catch (e) { /* ok */ }
 
     console.log('[Engine] Brain:', brainBytes.length, 'B | Segments:', totalSegments,
                 '| Codec:', codec, '| Audio:', audioCodec);
 
     return {
         brain:        uint8ToBase64(brainBytes),
-        brick:        encBrick,
+        encBrickHandle: encHandle,   // OPFS FileHandle — brick data stays on disk
         tempKeys,
         segmentCount: totalSegments,
         fileName:     file.name,
@@ -339,31 +428,59 @@ export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToke
     console.log('[Engine] Encrypting temp keys with transport key...');
     const encKeysB64 = await encryptTempKeys(data.tempKeys, authData.transportKey);
 
-    const brickB64 = uint8ToBase64(data.brick);
+    // ── Stream-write HTML to OPFS ───────────────────────────────────────────
+    // Instead of building one giant HTML string with the entire base64 brick,
+    // we write preamble → stream base64 chunks → epilogue directly to OPFS.
+    const opfsRoot = await navigator.storage.getDirectory();
+    const htmlHandle = await opfsRoot.getFileHandle('vf_output.html', { create: true });
+    const htmlWritable = await htmlHandle.createWritable();
 
-    console.log('[Engine] Generating HTML asset:', assetID,
-                '| Segments:', data.segmentCount,
-                '| Brick:', brickB64.length, 'chars');
-
-    const html = generateHtmlTemplate({
+    // Write HTML preamble (everything up to and including the opening quote of BRICK_B64)
+    await htmlWritable.write(generateHtmlPreamble({
         fileName:    data.fileName,
         assetID,
         vaultUrl:    VAULT_URL,
         codec,
         audioCodec,
-        brickB64,
         encKeysB64,
         segmentCount: data.segmentCount,
         segmentSize:  SEGMENT_SIZE
-    });
+    }));
 
-    return new Blob([html], { type: 'text/html' });
+    // Stream base64-encode each 2MB encrypted chunk from OPFS
+    const encBrickFile = await data.encBrickHandle.getFile();
+    const CHUNK = SEGMENT_SIZE; // Match segment size for aligned base64
+    let totalB64Chars = 0;
+    for (let i = 0; i < encBrickFile.size; i += CHUNK) {
+        const slice = await encBrickFile.slice(i, Math.min(i + CHUNK, encBrickFile.size)).arrayBuffer();
+        const b64chunk = uint8ToBase64(new Uint8Array(slice));
+        totalB64Chars += b64chunk.length;
+        await htmlWritable.write(b64chunk);
+    }
+
+    // Write HTML epilogue (closing quote + rest of HTML/JS)
+    await htmlWritable.write(generateHtmlEpilogue());
+    await htmlWritable.close();
+
+    console.log('[Engine] HTML asset written to OPFS:', assetID,
+                '| Segments:', data.segmentCount,
+                '| Brick B64:', totalB64Chars, 'chars');
+
+    // Clean up OPFS encrypted brick (now embedded in HTML)
+    try { await opfsRoot.removeEntry('vf_encrypted.bin'); } catch (e) { /* ok */ }
+
+    return htmlHandle; // Return OPFS FileHandle, not Blob
 };
 
-// ─── HTML Template ────────────────────────────────────────────────────────────
+// ─── HTML Template (split into Preamble + Epilogue for streaming) ─────────────
+// The HTML asset is written to OPFS in three parts:
+//   1. Preamble: DOCTYPE through `var BRICK_B64 = '`
+//   2. Base64 brick data: streamed chunk-by-chunk from OPFS encrypted file
+//   3. Epilogue: `';` through `</html>`
+// This avoids ever holding the entire base64 string in memory.
 
-function generateHtmlTemplate({ fileName, assetID, vaultUrl, codec, audioCodec,
-                                  brickB64, encKeysB64, segmentCount, segmentSize }) {
+function generateHtmlPreamble({ fileName, assetID, vaultUrl, codec, audioCodec,
+                                  encKeysB64, segmentCount, segmentSize }) {
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -416,7 +533,6 @@ function generateHtmlTemplate({ fileName, assetID, vaultUrl, codec, audioCodec,
 
 <script>
 // ── Asset constants (non-sensitive — brick is encrypted, keys blob is encrypted) ──
-var BRICK_B64    = '${brickB64}';
 var ENC_KEYS_B64 = '${encKeysB64}';
 var ASSET_ID     = '${assetID}';
 var VAULT_URL    = '${vaultUrl}';
@@ -425,6 +541,25 @@ var AUDIO        = '${audioCodec}';
 var MIME_TYPE    = 'video/mp4; codecs="' + CODEC + ', ' + AUDIO + '"';
 var TOTAL_SEGS   = ${segmentCount};
 var SEG_SIZE     = ${segmentSize};
+var BRICK_B64    = '`;
+}
+
+function generateHtmlEpilogue() {
+    return `';
+
+// ── Lazy per-segment Base64 decoding ─────────────────────────────────────────
+// Instead of decoding the entire multi-GB BRICK_B64 string at once (OOM),
+// we decode only the segment needed for current playback.
+// Each 2MB encrypted segment encodes to ceil(2MB * 4/3) base64 characters.
+// The last segment may be shorter.
+var B64_SEG_CHARS = Math.ceil(SEG_SIZE * 4 / 3);
+
+function getEncryptedSegment(index) {
+    var start = index * B64_SEG_CHARS;
+    var end   = Math.min(start + B64_SEG_CHARS, BRICK_B64.length);
+    var chunk = BRICK_B64.substring(start, end);
+    return b64ToBytes(chunk);
+}
 
 // ── Utilities ────────────────────────────────────────────────────────────────
 function b64ToBytes(b64) {
@@ -610,20 +745,20 @@ document.getElementById('btn').addEventListener('click', async function() {
         step(2, 'Decrypting key manifest...');
         var tempKeys   = await decryptKeyBlob(ENC_KEYS_B64, auth.transportKey);
         var brainBytes = b64ToBytes(auth.brain);
-        var encBrick   = b64ToBytes(BRICK_B64);
-        console.log('Brain:', brainBytes.length, 'B | Enc brick:', encBrick.length, 'B | Keys:', tempKeys.length);
+        // Lazy decoding — no b64ToBytes(BRICK_B64) call here!
+        console.log('Brain:', brainBytes.length, 'B | Keys:', tempKeys.length);
 
         // ── iOS / Safari without MediaSource ────────────────────────────────
         if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(MIME_TYPE)) {
-            step(3, 'iOS detected — decrypting full video...');
-            // Decrypt all segments into a single buffer, then create a blob URL.
+            step(3, 'iOS detected — decrypting video segment by segment...');
+            // Decrypt segments one at a time using lazy base64 decoding,
+            // then assemble into a blob URL.
             // Safari on iOS doesn't support MSE but handles blob URLs fine.
             var totalDecSize = 0;
             var decSegs = [];
             for (var si = 0; si < tempKeys.length; si++) {
-                var ss  = si * SEG_SIZE;
-                var se  = Math.min(ss + SEG_SIZE, encBrick.length);
-                var dec = await decryptSegment(encBrick.slice(ss, se), tempKeys[si]);
+                var encSeg = getEncryptedSegment(si);
+                var dec = await decryptSegment(encSeg, tempKeys[si]);
                 decSegs.push(dec);
                 totalDecSize += dec.length;
             }
@@ -660,8 +795,8 @@ document.getElementById('btn').addEventListener('click', async function() {
         step(5, 'Appending init segment + segment 0...');
         await new Promise(function(r) { setTimeout(r, 0); }); // yield to browser
 
-        // Decrypt and append the first segment together with brain
-        var seg0enc = encBrick.slice(0, Math.min(SEG_SIZE, encBrick.length));
+        // Decrypt and append the first segment together with brain (lazy decode)
+        var seg0enc = getEncryptedSegment(0);
         var seg0dec = await decryptSegment(seg0enc, tempKeys[0]);
         var initBuf = new Uint8Array(brainBytes.length + seg0dec.length);
         initBuf.set(brainBytes, 0);
@@ -680,9 +815,8 @@ document.getElementById('btn').addEventListener('click', async function() {
 
         step(6, 'Streaming remaining segments...');
         var TARGET_BUFFER = 30; // seconds of buffer ahead
-        var totalSegs = Math.ceil(encBrick.length / SEG_SIZE);
 
-        for (var si = 1; si < totalSegs; si++) {
+        for (var si = 1; si < TOTAL_SEGS; si++) {
             if (ms.readyState !== 'open') break;
 
             // Throttle — don't get more than TARGET_BUFFER seconds ahead
@@ -716,9 +850,9 @@ document.getElementById('btn').addEventListener('click', async function() {
                 }
             }
 
-            var ss  = si * SEG_SIZE;
-            var se  = Math.min(ss + SEG_SIZE, encBrick.length);
-            var dec = await decryptSegment(encBrick.slice(ss, se), tempKeys[si]);
+            // Lazy decode + decrypt each segment on demand
+            var encSeg = getEncryptedSegment(si);
+            var dec = await decryptSegment(encSeg, tempKeys[si]);
             await appendBuffer(sb, dec);
         }
 
