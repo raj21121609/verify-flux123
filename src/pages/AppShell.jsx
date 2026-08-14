@@ -52,10 +52,11 @@ export default function AppShell() {
     const targetPath = `/app${to}`;
     const currentPath = location.pathname;
     
-    // We need a full reload if transitioning to/from studio (which uses COOP/COEP isolation)
-    const isToStudio = to === '/studio' || to === '/';
-    const isFromStudio = currentPath === '/app/studio' || currentPath === '/app' || currentPath === '/app/';
-    const needsReload = (isToStudio && !isFromStudio) || (!isToStudio && isFromStudio);
+    // Only /app/studio uses COEP isolation (for ffmpeg.wasm SharedArrayBuffer).
+    // Full page reloads are needed when transitioning to/from studio to switch isolation context.
+    const isTargetStudio = targetPath === '/app/studio';
+    const isCurrentStudio = currentPath === '/app/studio';
+    const needsReload = isTargetStudio !== isCurrentStudio;
 
     const handleClick = (e) => {
       if (needsReload) {
@@ -116,9 +117,8 @@ export default function AppShell() {
           <Link
             to="/app"
             onClick={(e) => {
-              const currentPath = location.pathname;
-              const isFromStudio = currentPath === '/app/studio' || currentPath === '/app' || currentPath === '/app/';
-              if (!isFromStudio) {
+              // Only need full reload when leaving the COEP-isolated studio page
+              if (location.pathname === '/app/studio') {
                 e.preventDefault();
                 window.location.href = '/app';
               } else {
