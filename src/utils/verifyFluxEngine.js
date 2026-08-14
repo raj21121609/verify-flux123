@@ -124,6 +124,7 @@ const removeUdtaFromBrain = (uint8) => {
 
 const detectCodec = (uint8) => {
     for (let i = 0; i < uint8.length - 10; i++) {
+        // H.264: avcC box
         if (uint8[i]===0x61&&uint8[i+1]===0x76&&uint8[i+2]===0x63&&uint8[i+3]===0x43) {
             const p = uint8[i+5].toString(16).padStart(2,'0').toUpperCase();
             const c = uint8[i+6].toString(16).padStart(2,'0').toUpperCase();
@@ -131,8 +132,21 @@ const detectCodec = (uint8) => {
             console.log('[Engine] Video codec: avc1.' + p + c + l);
             return 'avc1.' + p + c + l;
         }
+        // H.265: hvcC box
         if (uint8[i]===0x68&&uint8[i+1]===0x76&&uint8[i+2]===0x63&&uint8[i+3]===0x43)
             return 'hev1.1.6.L93.B0';
+        // AV1: av1C box
+        if (uint8[i]===0x61&&uint8[i+1]===0x76&&uint8[i+2]===0x31&&uint8[i+3]===0x43) {
+            // Parse av1C: profile (3 bits), level (5 bits), tier (1 bit) from byte at i+4
+            const configByte = uint8[i+4];
+            const profile = (configByte >> 5) & 0x07;
+            const level = configByte & 0x1f;
+            const tierBit = (uint8[i+5] >> 7) & 0x01;
+            const tier = tierBit === 0 ? 'M' : 'H';
+            const codec = `av01.${profile}.${String(level).padStart(2,'0')}${tier}.08`;
+            console.log('[Engine] Video codec:', codec);
+            return codec;
+        }
     }
     return 'avc1.42E01E';
 };
@@ -307,14 +321,26 @@ export const processVerifyFluxVideo = async (file) => {
     // ── Pass 1: defragment ──────────────────────────────────────────────────
     console.log('[Engine] Pass 1: defragmenting...');
     await ffmpeg.exec([
-        '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0',
+        '-probesize', '50000000', '-analyzeduration', '50000000',
+        '-err_detect', 'ignore_err',
+        '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0?',
         '-c', 'copy', '-map_metadata', '-1', '-ignore_unknown',
         '-movflags', '+faststart', '-fflags', '+genpts', 'defrag.mp4'
     ]);
 
+    // Verify ffmpeg produced output (will fail for unsupported codecs like AV1 on some builds)
+    let defragData;
+    try {
+        defragData = await ffmpeg.readFile('defrag.mp4');
+    } catch (fsErr) {
+        throw new Error(
+            'FFmpeg failed to process the video. This may be caused by an unsupported codec (e.g. AV1). ' +
+            'Try converting your video to H.264/MP4 format first, or upload an MP4 encoded with H.264.'
+        );
+    }
+
     // Shuttle defrag output to OPFS, free WASM FS memory
     console.log('[Engine] Shuttling pass 1 output to OPFS...');
-    const defragData = await ffmpeg.readFile('defrag.mp4');
     const defragHandle = await opfsRoot.getFileHandle('vf_defrag.mp4', { create: true });
     const defragWritable = await defragHandle.createWritable();
     await defragWritable.write(defragData);
@@ -334,7 +360,7 @@ export const processVerifyFluxVideo = async (file) => {
     // (defragBytes will be GC'd after this scope)
 
     await ffmpeg.exec([
-        '-i', 'defrag_in.mp4', '-map', '0:v:0', '-map', '0:a:0',
+        '-i', 'defrag_in.mp4', '-map', '0:v:0', '-map', '0:a:0?',
         '-c:v', 'copy', '-c:a', 'copy', '-map_metadata', '-1',
         '-movflags', 'frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset',
         '-frag_duration', '2000000', '-brand', 'isom', '-use_editlist', '0',
