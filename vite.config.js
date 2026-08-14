@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     headers: {
       // Required for ffmpeg.wasm SharedArrayBuffer in local dev
-      "Cross-Origin-Embedder-Policy": "require-corp",
+      "Cross-Origin-Embedder-Policy": "credentialless",
       "Cross-Origin-Opener-Policy": "same-origin",
     },
   },
