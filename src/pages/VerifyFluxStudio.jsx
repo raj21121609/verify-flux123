@@ -165,7 +165,7 @@ export default function VerifyFluxStudio() {
       addTerminalLog('Loading FFmpeg WASM runtime...', 'system');
       const data = await processVerifyFluxVideo(file, onProgress);
       addTerminalLog('Video processing complete — ' + data.segmentCount + ' segments created', 'success');
-      setProgress({ pct: 93, label: 'Uploading to vault…' });
+      setProgress({ pct: 90, label: 'Uploading to vault…' });
       addTerminalLog('Uploading initialization segment to vault...', 'system');
 
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
@@ -194,7 +194,7 @@ export default function VerifyFluxStudio() {
       if (!assetID || !ingestToken) throw new Error('Vault returned incomplete response');
       addTerminalLog('Vault assigned asset ID: ' + assetID.slice(0, 8) + '...', 'success');
 
-      setProgress({ pct: 96, label: 'Building smart asset…' });
+      setProgress({ pct: 95, label: 'Building smart asset…' });
       addTerminalLog('Building self-defending HTML asset...', 'system');
       const opfsHandle = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
 
