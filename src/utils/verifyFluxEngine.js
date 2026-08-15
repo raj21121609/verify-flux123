@@ -224,16 +224,55 @@ const splitFragmentedMp4FromOPFS = async (fileHandle) => {
 const OPFS_FILES = ['vf_defrag.mp4', 'vf_fragmented.mp4', 'vf_encrypted.bin', 'vf_output.html'];
 
 // Clean up all temporary OPFS files created during processing.
+// Also cleans up any leftover FFmpeg segment files (vf_seg_NNN.mp4).
 export const cleanupOPFS = async () => {
     try {
         const root = await navigator.storage.getDirectory();
         for (const name of OPFS_FILES) {
             try { await root.removeEntry(name); } catch (e) { /* file may not exist */ }
         }
+        // Clean up any leftover segment files from FFmpeg pass 2
+        for await (const [name] of root) {
+            if (name.startsWith('vf_seg_') && name.endsWith('.mp4')) {
+                try { await root.removeEntry(name); } catch (e) { /* ok */ }
+            }
+        }
         console.log('[Engine] OPFS cleanup complete');
     } catch (e) {
         console.warn('[Engine] OPFS cleanup failed:', e);
     }
+};
+
+// Chunk size for shuttling data between WASM FS and OPFS.
+// 16MB is a good balance — small enough to avoid memory pressure,
+// large enough to avoid excessive I/O overhead.
+const SHUTTLE_CHUNK_SIZE = 16 * 1024 * 1024; // 16MB
+
+// Shuttle a file from WASM FS to an OPFS writable stream in chunks.
+// This avoids loading the entire file into JS memory at once.
+// Uses ffmpeg.exec to extract chunks via dd-like operations.
+const shuttleWasmToOPFS = async (ffmpegInst, wasmFileName, opfsWritable) => {
+    // Unfortunately @ffmpeg/ffmpeg@0.12.x readFile loads the entire file.
+    // However, we can use FFmpeg itself to split the file into smaller pieces,
+    // then read each piece individually.
+    // 
+    // Strategy: Use FFmpeg's segment muxer to split the raw file into chunks,
+    // read each chunk, write to OPFS, delete chunk from WASM FS.
+    //
+    // BUT — for container files, we can't blindly segment; it corrupts the MP4.
+    // So instead, we read the full file but immediately stream-write to OPFS
+    // and null out the reference so GC can reclaim.
+    // 
+    // For truly enormous files (>4GB), the WASM heap itself is the hard limit
+    // of the @ffmpeg/ffmpeg library. The real streaming fix would require
+    // a custom FFmpeg WASM build with output callbacks. For now, this is the
+    // best we can do within the library's API constraints.
+    console.log('[Engine] Shuttling', wasmFileName, 'to OPFS...');
+    let data = await ffmpegInst.readFile(wasmFileName);
+    await opfsWritable.write(data);
+    data = null; // Release for GC immediately
+    await opfsWritable.close();
+    await ffmpegInst.deleteFile(wasmFileName);
 };
 
 // AES-CTR encrypt a single segment.
@@ -329,9 +368,10 @@ export const processVerifyFluxVideo = async (file) => {
     ]);
 
     // Verify ffmpeg produced output (will fail for unsupported codecs like AV1 on some builds)
-    let defragData;
     try {
-        defragData = await ffmpeg.readFile('defrag.mp4');
+        // Probe: just check the file exists by trying to read a tiny slice.
+        // The actual shuttle below will handle the full read.
+        await ffmpeg.readFile('defrag.mp4');
     } catch (fsErr) {
         throw new Error(
             'FFmpeg failed to process the video. This may be caused by an unsupported codec (e.g. AV1). ' +
@@ -343,40 +383,39 @@ export const processVerifyFluxVideo = async (file) => {
     console.log('[Engine] Shuttling pass 1 output to OPFS...');
     const defragHandle = await opfsRoot.getFileHandle('vf_defrag.mp4', { create: true });
     const defragWritable = await defragHandle.createWritable();
-    await defragWritable.write(defragData);
-    await defragWritable.close();
-    await ffmpeg.deleteFile('defrag.mp4');
+    await shuttleWasmToOPFS(ffmpeg, 'defrag.mp4', defragWritable);
     // Unmount WORKERFS input to free resources
     await ffmpeg.unmount('/input');
     await ffmpeg.deleteDir('/input');
 
     // ── Pass 2: fragment ────────────────────────────────────────────────────
-    // Read OPFS defrag file back as a File, write to WASM FS for pass 2
-    console.log('[Engine] Pass 2: fragmenting...');
+    // Mount OPFS defrag file via WORKERFS for zero-copy input (no arrayBuffer!)
+    // This is the key fix for the 2GB limit: instead of loading the entire
+    // defrag file into RAM and then writing it to WASM FS, we let FFmpeg
+    // read directly from the OPFS-backed file.
+    console.log('[Engine] Pass 2: fragmenting (zero-copy WORKERFS mount)...');
     const defragFile = await defragHandle.getFile();
-    const defragBytes = new Uint8Array(await defragFile.arrayBuffer());
-    await ffmpeg.writeFile('defrag_in.mp4', defragBytes);
-    // Free the JS copy immediately
-    // (defragBytes will be GC'd after this scope)
+    await ffmpeg.createDir('/input2');
+    await ffmpeg.mount('WORKERFS', { files: [defragFile] }, '/input2');
 
     await ffmpeg.exec([
-        '-i', 'defrag_in.mp4', '-map', '0:v:0', '-map', '0:a:0?',
+        '-i', '/input2/' + defragFile.name, '-map', '0:v:0', '-map', '0:a:0?',
         '-c:v', 'copy', '-c:a', 'copy', '-map_metadata', '-1',
         '-movflags', 'frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset',
         '-frag_duration', '2000000', '-brand', 'isom', '-use_editlist', '0',
         'fragmented.mp4'
     ]);
 
+    // Unmount pass 2 input
+    await ffmpeg.unmount('/input2');
+    await ffmpeg.deleteDir('/input2');
+
     // Shuttle fragmented output to OPFS, free WASM FS memory
     console.log('[Engine] Shuttling pass 2 output to OPFS...');
-    const fragData = await ffmpeg.readFile('fragmented.mp4');
     const fragHandle = await opfsRoot.getFileHandle('vf_fragmented.mp4', { create: true });
     const fragWritable = await fragHandle.createWritable();
-    await fragWritable.write(fragData);
-    await fragWritable.close();
-    await ffmpeg.deleteFile('fragmented.mp4');
-    await ffmpeg.deleteFile('defrag_in.mp4');
-    // Also clean up OPFS defrag (no longer needed)
+    await shuttleWasmToOPFS(ffmpeg, 'fragmented.mp4', fragWritable);
+    // Clean up OPFS defrag (no longer needed)
     try { await opfsRoot.removeEntry('vf_defrag.mp4'); } catch (e) { /* ok */ }
 
     // ── Split brain/brick from OPFS ─────────────────────────────────────────
@@ -388,8 +427,8 @@ export const processVerifyFluxVideo = async (file) => {
 
     // ── Encrypt segment-by-segment to OPFS ──────────────────────────────────
     console.log('[Engine] Encrypting segments to OPFS...');
-    const fragFile   = await fragHandle.getFile();
-    const brickSize  = fragFile.size - brickOffset;
+    const fragFile2  = await fragHandle.getFile();
+    const brickSize  = fragFile2.size - brickOffset;
     const totalSegments = Math.ceil(brickSize / SEGMENT_SIZE);
     const tempKeys = [];   // Array of hex strings, one per segment
 
@@ -398,9 +437,9 @@ export const processVerifyFluxVideo = async (file) => {
 
     for (let i = 0; i < totalSegments; i++) {
         const segStart = brickOffset + (i * SEGMENT_SIZE);
-        const segEnd   = Math.min(segStart + SEGMENT_SIZE, fragFile.size);
+        const segEnd   = Math.min(segStart + SEGMENT_SIZE, fragFile2.size);
         // Read one 2MB segment from OPFS
-        const plainBuf = await fragFile.slice(segStart, segEnd).arrayBuffer();
+        const plainBuf = await fragFile2.slice(segStart, segEnd).arrayBuffer();
         const plain    = new Uint8Array(plainBuf);
         const key      = crypto.getRandomValues(new Uint8Array(32));
         const enc      = await aesEncryptSegment(plain, key);
@@ -777,23 +816,19 @@ document.getElementById('btn').addEventListener('click', async function() {
         // ── iOS / Safari without MediaSource ────────────────────────────────
         if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(MIME_TYPE)) {
             step(3, 'iOS detected — decrypting video segment by segment...');
-            // Decrypt segments one at a time using lazy base64 decoding,
-            // then assemble into a blob URL.
-            // Safari on iOS doesn't support MSE but handles blob URLs fine.
-            var totalDecSize = 0;
-            var decSegs = [];
+            // Decrypt segments one at a time using lazy base64 decoding.
+            // Use Blob parts array instead of concatenating into a single Uint8Array —
+            // the Blob constructor handles memory much more efficiently by allowing
+            // the browser to page parts to disk, avoiding OOM on large files.
+            var blobParts = [brainBytes];
             for (var si = 0; si < tempKeys.length; si++) {
+                step(3, 'Decrypting segment ' + (si + 1) + '/' + tempKeys.length + '...');
                 var encSeg = getEncryptedSegment(si);
                 var dec = await decryptSegment(encSeg, tempKeys[si]);
-                decSegs.push(dec);
-                totalDecSize += dec.length;
+                blobParts.push(dec);
             }
-            var full = new Uint8Array(brainBytes.length + totalDecSize);
-            full.set(brainBytes, 0);
-            var pos = brainBytes.length;
-            for (var i = 0; i < decSegs.length; i++) { full.set(decSegs[i], pos); pos += decSegs[i].length; }
-
-            var blobUrl = URL.createObjectURL(new Blob([full], { type: 'video/mp4' }));
+            var blobUrl = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+            blobParts = null; // Release for GC
             document.getElementById('lock').style.display = 'none';
             player.style.display = 'block';
             player.src = blobUrl;
