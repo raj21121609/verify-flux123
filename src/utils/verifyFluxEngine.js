@@ -50,11 +50,16 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 // fetchFile removed — we use WORKERFS mount for zero-copy input instead
 
-const ffmpeg = new FFmpeg();
+let ffmpeg = new FFmpeg();
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SEGMENT_SIZE = 2 * 1024 * 1024; // 2MB per segment — good balance for MSE
 const WINDOW_SECONDS = 60;            // 60s per FFmpeg processing window
+
+// ffmpeg.wasm accumulates internal WASM state across exec() calls that
+// eventually causes "index out of bounds" corruption (typically after ~100-120
+// execs). Re-creating the FFmpeg instance is the only reliable fix.
+const REINIT_INTERVAL = 20; // Reinit every 20 windows (= 40 exec calls)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -445,6 +450,24 @@ export const processVerifyFluxVideo = async (file, onProgress) => {
         const windowStart = w * WINDOW_SECONDS;
         console.log('[Engine] === Window ' + (w + 1) + '/' + totalWindows +
                     ' (start=' + windowStart + 's) ===');
+
+        // ── Reinit FFmpeg periodically to prevent WASM corruption ──
+        if (w > 0 && w % REINIT_INTERVAL === 0) {
+            console.log('[Engine] Re-initializing FFmpeg (every ' + REINIT_INTERVAL + ' windows)...');
+            reportProgress(windowBase, 'Re-initializing FFmpeg…');
+            try { await ffmpeg.unmount('/input'); } catch(e) { /* ok */ }
+            try { await ffmpeg.deleteDir('/input'); } catch(e) { /* ok */ }
+            ffmpeg.off('log', logHandler);
+            ffmpeg.off('progress', progressHandler);
+            await ffmpeg.terminate();
+            ffmpeg = new FFmpeg();
+            await ffmpeg.load();
+            ffmpeg.on('log', logHandler);
+            ffmpeg.on('progress', progressHandler);
+            await ffmpeg.createDir('/input');
+            await ffmpeg.mount('WORKERFS', { files: [file] }, '/input');
+            console.log('[Engine] FFmpeg re-initialized successfully');
+        }
 
         // ── Pass 1: Defrag this window ──
         if (w > 0) {
