@@ -259,8 +259,12 @@ const shuttleWasmToOPFS = async (ffmpegInst, wasmFileName, opfsWritable, onChunk
     let written = 0;
     while (written < totalSize) {
         const end = Math.min(written + SHUTTLE_CHUNK_SIZE, totalSize);
-        // subarray is zero-copy — it shares the underlying buffer
-        await opfsWritable.write(data.subarray(written, end));
+        // We MUST allocate a new Uint8Array (and thus a fresh ArrayBuffer) here.
+        // Even though subarray() creates a small 16MB view, it shares the massive 
+        // >2GB backing ArrayBuffer. Some browsers (like Chrome/V8) reject ANY write
+        // if the underlying backing buffer exceeds 2GB, throwing DOMException.
+        const chunk = new Uint8Array(data.subarray(written, end));
+        await opfsWritable.write(chunk);
         written = end;
         if (onChunkProgress) onChunkProgress(written, totalSize);
     }
