@@ -249,30 +249,25 @@ export const cleanupOPFS = async () => {
 const SHUTTLE_CHUNK_SIZE = 16 * 1024 * 1024; // 16MB
 
 // Shuttle a file from WASM FS to an OPFS writable stream in chunks.
-// This avoids loading the entire file into JS memory at once.
-// Uses ffmpeg.exec to extract chunks via dd-like operations.
-const shuttleWasmToOPFS = async (ffmpegInst, wasmFileName, opfsWritable) => {
-    // Unfortunately @ffmpeg/ffmpeg@0.12.x readFile loads the entire file.
-    // However, we can use FFmpeg itself to split the file into smaller pieces,
-    // then read each piece individually.
-    // 
-    // Strategy: Use FFmpeg's segment muxer to split the raw file into chunks,
-    // read each chunk, write to OPFS, delete chunk from WASM FS.
-    //
-    // BUT — for container files, we can't blindly segment; it corrupts the MP4.
-    // So instead, we read the full file but immediately stream-write to OPFS
-    // and null out the reference so GC can reclaim.
-    // 
-    // For truly enormous files (>4GB), the WASM heap itself is the hard limit
-    // of the @ffmpeg/ffmpeg library. The real streaming fix would require
-    // a custom FFmpeg WASM build with output callbacks. For now, this is the
-    // best we can do within the library's API constraints.
+// The browser's OPFS FileSystemWritableFileStream.write() API caps at 2GB per
+// single write call, so we MUST write in smaller chunks.
+const shuttleWasmToOPFS = async (ffmpegInst, wasmFileName, opfsWritable, onChunkProgress) => {
     console.log('[Engine] Shuttling', wasmFileName, 'to OPFS...');
     let data = await ffmpegInst.readFile(wasmFileName);
-    await opfsWritable.write(data);
+    // Write in SHUTTLE_CHUNK_SIZE (16MB) chunks to stay under the 2GB OPFS write limit
+    const totalSize = data.byteLength;
+    let written = 0;
+    while (written < totalSize) {
+        const end = Math.min(written + SHUTTLE_CHUNK_SIZE, totalSize);
+        // subarray is zero-copy — it shares the underlying buffer
+        await opfsWritable.write(data.subarray(written, end));
+        written = end;
+        if (onChunkProgress) onChunkProgress(written, totalSize);
+    }
     data = null; // Release for GC immediately
     await opfsWritable.close();
     await ffmpegInst.deleteFile(wasmFileName);
+    console.log('[Engine] Shuttled', (totalSize / 1024 / 1024).toFixed(1), 'MB to OPFS');
 };
 
 // AES-CTR encrypt a single segment.
@@ -342,11 +337,33 @@ const fetchTransportKey = async (assetID, vaultBaseUrl, ingestToken = null) => {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export const processVerifyFluxVideo = async (file) => {
+export const processVerifyFluxVideo = async (file, onProgress) => {
     if (!ffmpeg.loaded) await ffmpeg.load();
 
+    // Progress layout:
+    //   0-40%  = FFmpeg pass 1 (defragment)
+    //  40-45%  = Shuttle pass 1 to OPFS
+    //  45-75%  = FFmpeg pass 2 (fragment)
+    //  75-80%  = Shuttle pass 2 to OPFS
+    //  80-90%  = Split + encrypt segments
+    //  (90-100% is handled by the caller for vault upload + asset generation)
+    let currentPass = 1; // Track which FFmpeg pass we're in
+    const reportProgress = (pct, label) => {
+        if (onProgress) onProgress({ pct: Math.round(pct), label });
+    };
+
     ffmpeg.on('log',      ({ message })  => console.log('[FFmpeg]', message));
-    ffmpeg.on('progress', ({ progress }) => console.log('[FFmpeg]', Math.round(progress * 100) + '%'));
+    ffmpeg.on('progress', ({ progress }) => {
+        const pct = Math.round(progress * 100);
+        console.log('[FFmpeg]', pct + '%');
+        if (currentPass === 1) {
+            // Pass 1: map 0-100% FFmpeg progress to 0-40% overall
+            reportProgress(pct * 0.4, 'Defragmenting… ' + pct + '%');
+        } else {
+            // Pass 2: map 0-100% FFmpeg progress to 45-75% overall
+            reportProgress(45 + pct * 0.3, 'Fragmenting… ' + pct + '%');
+        }
+    });
 
     const opfsRoot = await navigator.storage.getDirectory();
 
@@ -369,9 +386,10 @@ export const processVerifyFluxVideo = async (file) => {
 
     // Verify ffmpeg produced output (will fail for unsupported codecs like AV1 on some builds)
     try {
-        // Probe: just check the file exists by trying to read a tiny slice.
-        // The actual shuttle below will handle the full read.
-        await ffmpeg.readFile('defrag.mp4');
+        // Probe: just check the file exists by listing the directory.
+        // DO NOT use readFile here — it loads the entire file into memory!
+        const files = await ffmpeg.listDir('/');
+        if (!files.some(f => f.name === 'defrag.mp4')) throw new Error('not found');
     } catch (fsErr) {
         throw new Error(
             'FFmpeg failed to process the video. This may be caused by an unsupported codec (e.g. AV1). ' +
@@ -380,10 +398,13 @@ export const processVerifyFluxVideo = async (file) => {
     }
 
     // Shuttle defrag output to OPFS, free WASM FS memory
+    reportProgress(40, 'Saving pass 1 output…');
     console.log('[Engine] Shuttling pass 1 output to OPFS...');
     const defragHandle = await opfsRoot.getFileHandle('vf_defrag.mp4', { create: true });
     const defragWritable = await defragHandle.createWritable();
-    await shuttleWasmToOPFS(ffmpeg, 'defrag.mp4', defragWritable);
+    await shuttleWasmToOPFS(ffmpeg, 'defrag.mp4', defragWritable, (written, total) => {
+        reportProgress(40 + (written / total) * 5, 'Saving pass 1… ' + Math.round(written / total * 100) + '%');
+    });
     // Unmount WORKERFS input to free resources
     await ffmpeg.unmount('/input');
     await ffmpeg.deleteDir('/input');
@@ -393,6 +414,8 @@ export const processVerifyFluxVideo = async (file) => {
     // This is the key fix for the 2GB limit: instead of loading the entire
     // defrag file into RAM and then writing it to WASM FS, we let FFmpeg
     // read directly from the OPFS-backed file.
+    currentPass = 2;
+    reportProgress(45, 'Fragmenting…');
     console.log('[Engine] Pass 2: fragmenting (zero-copy WORKERFS mount)...');
     const defragFile = await defragHandle.getFile();
     await ffmpeg.createDir('/input2');
@@ -411,14 +434,18 @@ export const processVerifyFluxVideo = async (file) => {
     await ffmpeg.deleteDir('/input2');
 
     // Shuttle fragmented output to OPFS, free WASM FS memory
+    reportProgress(75, 'Saving pass 2 output…');
     console.log('[Engine] Shuttling pass 2 output to OPFS...');
     const fragHandle = await opfsRoot.getFileHandle('vf_fragmented.mp4', { create: true });
     const fragWritable = await fragHandle.createWritable();
-    await shuttleWasmToOPFS(ffmpeg, 'fragmented.mp4', fragWritable);
+    await shuttleWasmToOPFS(ffmpeg, 'fragmented.mp4', fragWritable, (written, total) => {
+        reportProgress(75 + (written / total) * 5, 'Saving pass 2… ' + Math.round(written / total * 100) + '%');
+    });
     // Clean up OPFS defrag (no longer needed)
     try { await opfsRoot.removeEntry('vf_defrag.mp4'); } catch (e) { /* ok */ }
 
     // ── Split brain/brick from OPFS ─────────────────────────────────────────
+    reportProgress(80, 'Splitting brain/brick…');
     console.log('[Engine] Splitting brain/brick from OPFS...');
     const { brainBytes: rawBrain, brickOffset } = await splitFragmentedMp4FromOPFS(fragHandle);
     const brainBytes = removeUdtaFromBrain(patchFtypBrand(rawBrain));
@@ -426,6 +453,7 @@ export const processVerifyFluxVideo = async (file) => {
     const audioCodec = detectAudioCodec(brainBytes);
 
     // ── Encrypt segment-by-segment to OPFS ──────────────────────────────────
+    reportProgress(82, 'Encrypting segments…');
     console.log('[Engine] Encrypting segments to OPFS...');
     const fragFile2  = await fragHandle.getFile();
     const brickSize  = fragFile2.size - brickOffset;
@@ -446,6 +474,8 @@ export const processVerifyFluxVideo = async (file) => {
         // Append encrypted segment to OPFS output
         await encWritable.write(enc);
         tempKeys.push([...key].map(b => b.toString(16).padStart(2, '0')).join(''));
+        // Report encrypt progress: 82-90% overall
+        reportProgress(82 + ((i + 1) / totalSegments) * 8, 'Encrypting… ' + (i + 1) + '/' + totalSegments);
     }
     await encWritable.close();
 
