@@ -352,7 +352,12 @@ export const processVerifyFluxVideo = async (file, onProgress) => {
         if (onProgress) onProgress({ pct: Math.round(pct), label });
     };
 
-    ffmpeg.on('log',      ({ message })  => console.log('[FFmpeg]', message));
+    ffmpeg.on('log', ({ message }) => {
+        // Filter out 'Aborted()' — this is normal WASM exit behavior, NOT an error.
+        // FFmpeg WASM prints this when its main() function returns after exec() completes.
+        if (message === 'Aborted()' || message === 'Aborted') return;
+        console.log('[FFmpeg]', message);
+    });
     ffmpeg.on('progress', ({ progress }) => {
         const pct = Math.round(progress * 100);
         console.log('[FFmpeg]', pct + '%');
@@ -476,12 +481,18 @@ export const processVerifyFluxVideo = async (file, onProgress) => {
         tempKeys.push([...key].map(b => b.toString(16).padStart(2, '0')).join(''));
         // Report encrypt progress: 82-90% overall
         reportProgress(82 + ((i + 1) / totalSegments) * 8, 'Encrypting… ' + (i + 1) + '/' + totalSegments);
+        // Log to terminal periodically (every 50 segments) so the user sees progress
+        if ((i + 1) % 50 === 0 || i === 0 || i === totalSegments - 1) {
+            console.log('[Engine] Encrypting segment ' + (i + 1) + '/' + totalSegments +
+                        ' (' + Math.round((i + 1) / totalSegments * 100) + '%)');
+        }
     }
     await encWritable.close();
 
     // Clean up OPFS fragmented file (no longer needed)
     try { await opfsRoot.removeEntry('vf_fragmented.mp4'); } catch (e) { /* ok */ }
 
+    console.log('[Engine] Encryption complete — ' + totalSegments + ' segments encrypted');
     console.log('[Engine] Brain:', brainBytes.length, 'B | Segments:', totalSegments,
                 '| Codec:', codec, '| Audio:', audioCodec);
 
