@@ -299,7 +299,7 @@ export default function VerifyFluxStudio() {
           </div>
           {/* Crypto stats */}
           <div className="ev-crypto-grid">
-            {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['SW 206', 'Safari']].map(([v, l]) => (
+            {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['Forensic', 'Watermark']].map(([v, l]) => (
               <div key={v} className="ev-crypto-card">
                 <div className="ev-crypto-val">{v}</div>
                 <div className="ev-crypto-lbl">{l}</div>
@@ -394,7 +394,7 @@ export default function VerifyFluxStudio() {
             </div>
           </div>
           <div className="ev-result-desc">
-            Your protected video is ready as a <strong>single HTML file</strong>. Download it and host anywhere – no extra files needed.
+            Your protected video is ready as a <strong>single HTML file</strong> with <strong>forensic watermarking active</strong>. Every viewer gets a unique invisible fingerprint baked into their video frames — traceable if leaked. Download and host anywhere.
           </div>
           <button
             onClick={async () => {

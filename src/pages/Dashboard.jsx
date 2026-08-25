@@ -203,7 +203,14 @@ function TrackingModal({ asset, onClose, onKill }) {
                   return (
                     <div key={s.id} className="ev-playhead-row">
                       <div className="ev-playhead-info">
-                        <span className="ev-playhead-ip">{s.viewer_ip || 'viewer'}</span>
+                        <div className="ev-playhead-viewer-details">
+                          <span className="ev-playhead-ip">{s.viewer_ip || 'viewer'}</span>
+                          {s.forensic_fingerprint && (
+                            <span className="ev-playhead-fingerprint" title={`Full fingerprint: ${s.forensic_fingerprint}`}>
+                              🔬 FW:{s.forensic_fingerprint.slice(0, 8)}
+                            </span>
+                          )}
+                        </div>
                         <span className="ev-playhead-time" style={{ color: col }}>{fmt(s.checkpoint)}</span>
                       </div>
                       <div className="ev-playhead-progress-bg">
@@ -796,6 +803,23 @@ export default function Dashboard() {
           align-items: center;
           margin-bottom: 8px;
           font-size: 0.85rem;
+        }
+
+        .ev-playhead-viewer-details {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .ev-playhead-fingerprint {
+          font-family: var(--font-mono);
+          font-size: 0.7rem;
+          color: rgba(0, 255, 136, 0.7);
+          background: rgba(0, 255, 136, 0.1);
+          padding: 2px 6px;
+          border-radius: 4px;
+          border: 1px solid rgba(0, 255, 136, 0.2);
+          letter-spacing: 0.5px;
         }
 
         .ev-playhead-ip {
