@@ -62,12 +62,13 @@ export default function VerifyFluxStudio() {
   const [whitelist, setWhitelist] = useState('');
   const [phase, setPhase] = useState('idle');   // idle | processing | ready | error
   const [progress, setProgress] = useState({ pct: 0, label: '' });
-  const [result, setResult] = useState(null);    // { opfsHandle, assetID, fileName, generatedFileName }
+  const [result, setResult] = useState(null);    // { htmlHandle, binHandle, assetID, fileName, htmlFileName, binFileName, htmlSize, binSize }
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [terminalLogs, setTerminalLogs] = useState([]);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [downloadComplete, setDownloadComplete] = useState(false);
   const terminalRef = useRef(null);
   const consoleInterceptRef = useRef(null);
   const hasScrolledToResult = useRef(false);
@@ -79,10 +80,11 @@ export default function VerifyFluxStudio() {
     }
   }, [terminalLogs]);
 
-  // Reset scroll flag when leaving the ready state
+  // Reset scroll flag and download state when leaving the ready state
   useEffect(() => {
     if (phase !== 'ready') {
       hasScrolledToResult.current = false;
+      setDownloadComplete(false);
     }
   }, [phase]);
 
@@ -98,16 +100,14 @@ export default function VerifyFluxStudio() {
 
   // Filter and classify log messages for terminal display
   const addTerminalLog = useCallback((message, type = 'info') => {
-    // Security filter: skip anything containing keys, tokens, secrets, base64 blobs
+    // Security filter: skip anything containing keys, tokens, secrets
     const lower = message.toLowerCase();
     const sensitivePatterns = [
       'key', 'token', 'secret', 'password', 'auth', 'encrypt temp',
-      'transport', 'ingest', 'b64', 'base64', 'publickey', 'wrappedkey',
+      'transport', 'ingest', 'publickey', 'wrappedkey',
       'cipher', 'hmac', 'rsa', 'aes-gcm', 'aes-ctr'
     ];
     if (sensitivePatterns.some(p => lower.includes(p))) return;
-    // Skip raw base64 data (long strings without spaces)
-    if (message.length > 200 && !message.includes(' ')) return;
 
     const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
     setTerminalLogs(prev => [...prev, { message, type, timestamp }]);
@@ -165,7 +165,7 @@ export default function VerifyFluxStudio() {
       addTerminalLog('Loading FFmpeg WASM runtime...', 'system');
       const data = await processVerifyFluxVideo(file, onProgress);
       addTerminalLog('Video processing complete — ' + data.segmentCount + ' segments created', 'success');
-      setProgress({ pct: 93, label: 'Uploading to vault…' });
+      setProgress({ pct: 90, label: 'Uploading to vault…' });
       addTerminalLog('Uploading initialization segment to vault...', 'system');
 
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
@@ -194,15 +194,23 @@ export default function VerifyFluxStudio() {
       if (!assetID || !ingestToken) throw new Error('Vault returned incomplete response');
       addTerminalLog('Vault assigned asset ID: ' + assetID.slice(0, 8) + '...', 'success');
 
-      setProgress({ pct: 96, label: 'Building smart asset…' });
-      addTerminalLog('Building self-defending HTML asset...', 'system');
-      const opfsHandle = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
+      setProgress({ pct: 95, label: 'Building smart asset…' });
+      addTerminalLog('Building 2-file protected asset...', 'system');
+      const { htmlHandle, binHandle, htmlFileName, binFileName } = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
 
-      const generatedFileName = `${file.name.replace(/\.[^/.]+$/, '')}.html`;
-      setResult({ opfsHandle, assetID, fileName: file.name, generatedFileName });
+      // Get file sizes for display
+      const htmlFile = await htmlHandle.getFile();
+      const binFile = await binHandle.getFile();
+      setResult({
+        htmlHandle, binHandle, assetID,
+        fileName: file.name,
+        htmlFileName, binFileName,
+        htmlSize: htmlFile.size,
+        binSize: binFile.size,
+      });
       setPhase('ready');
       setProgress({ pct: 100, label: 'Complete' });
-      addTerminalLog('Asset compiled successfully → ' + generatedFileName, 'success');
+      addTerminalLog('Asset compiled → ' + htmlFileName + ' + ' + binFileName, 'success');
       addTerminalLog('Ready for download. Protection active. ✓', 'success');
       stopConsoleIntercept();
 
@@ -354,7 +362,7 @@ export default function VerifyFluxStudio() {
             <span className="ev-flow-icon">🧠</span>
             <div>
               <div className="ev-flow-title">BRAIN</div>
-              <div className="ev-flow-desc">Initialization segment gets vaulted</div>
+              <div className="ev-flow-desc">Init segment → vault</div>
             </div>
           </div>
           <div className="ev-flow-arrow">→</div>
@@ -363,6 +371,14 @@ export default function VerifyFluxStudio() {
             <div>
               <div className="ev-flow-title">BRICK</div>
               <div className="ev-flow-desc">Encrypted body</div>
+            </div>
+          </div>
+          <div className="ev-flow-arrow">→</div>
+          <div className="ev-flow-step">
+            <span className="ev-flow-icon">📄</span>
+            <div>
+              <div className="ev-flow-title">HTML + BIN</div>
+              <div className="ev-flow-desc">2 files, same folder</div>
             </div>
           </div>
         </div>
@@ -394,38 +410,90 @@ export default function VerifyFluxStudio() {
             </div>
           </div>
           <div className="ev-result-desc">
-            Your protected video is ready as a <strong>single HTML file</strong> with <strong>forensic watermarking active</strong>. Every viewer gets a unique invisible fingerprint baked into their video frames — traceable if leaked. Download and host anywhere.
+Your protected video is ready as a <strong>single HTML file</strong> with <strong>forensic watermarking active</strong>. Every viewer gets a unique invisible fingerprint baked into their video frames — traceable if leaked. Alternatively, if you choose the <strong>two-file package</strong>, upload both to the <strong>same folder</strong> on any static host (S3, Cloudflare, Netlify, Vercel, GitHub Pages).
           </div>
+
+          {/* File manifest */}
+          <div className="ev-file-manifest">
+            <div className="ev-file-row">
+              <span className="ev-file-icon">📄</span>
+              <span className="ev-file-name">{result.htmlFileName}</span>
+              <span className="ev-file-size">{result.htmlSize < 1048576 ? (result.htmlSize / 1024).toFixed(0) + ' KB' : (result.htmlSize / 1048576).toFixed(1) + ' MB'}</span>
+            </div>
+            <div className="ev-file-row">
+              <span className="ev-file-icon">📦</span>
+              <span className="ev-file-name">{result.binFileName}</span>
+              <span className="ev-file-size">{(result.binSize / 1048576).toFixed(1)} MB</span>
+            </div>
+          </div>
+
+          {/* Same-folder warning */}
+          <div className="ev-hosting-warning">
+            ⚠️ This produces 2 files. <strong>Both must be uploaded to the same folder</strong> on your host, or the video won't play.
+          </div>
+
           <button
             onClick={async () => {
               try {
                 // Chrome/Edge: stream directly to disk via File System Access API
-                const savePicker = await window.showSaveFilePicker({
-                  suggestedName: result.generatedFileName,
+                // Download HTML first (smaller)
+                const htmlPicker = await window.showSaveFilePicker({
+                  suggestedName: result.htmlFileName,
                   types: [{ description: 'HTML File', accept: { 'text/html': ['.html'] } }]
                 });
-                const dest = await savePicker.createWritable();
-                const src = await result.opfsHandle.getFile();
-                await src.stream().pipeTo(dest);
+                const htmlDest = await htmlPicker.createWritable();
+                const htmlSrc = await result.htmlHandle.getFile();
+                await htmlSrc.stream().pipeTo(htmlDest);
+
+                // Download BIN (larger)
+                const binPicker = await window.showSaveFilePicker({
+                  suggestedName: result.binFileName,
+                  types: [{ description: 'Encrypted Video', accept: { 'application/octet-stream': ['.bin'] } }]
+                });
+                const binDest = await binPicker.createWritable();
+                const binSrc = await result.binHandle.getFile();
+                await binSrc.stream().pipeTo(binDest);
               } catch (e) {
                 if (e.name === 'AbortError') return; // User cancelled picker
-                // Fallback for Firefox/Safari: createObjectURL
-                const file = await result.opfsHandle.getFile();
-                const url = URL.createObjectURL(file);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = result.generatedFileName;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 30000);
+                // Fallback for Firefox/Safari: two sequential <a download> clicks
+                const htmlFile = await result.htmlHandle.getFile();
+                const htmlUrl = URL.createObjectURL(htmlFile);
+                const a1 = document.createElement('a');
+                a1.href = htmlUrl;
+                a1.download = result.htmlFileName;
+                a1.click();
+
+                // Small delay to avoid browser blocking the second auto-download
+                await new Promise(r => setTimeout(r, 500));
+
+                const binFile = await result.binHandle.getFile();
+                const binUrl = URL.createObjectURL(binFile);
+                const a2 = document.createElement('a');
+                a2.href = binUrl;
+                a2.download = result.binFileName;
+                a2.click();
+
+                setTimeout(() => {
+                  URL.revokeObjectURL(htmlUrl);
+                  URL.revokeObjectURL(binUrl);
+                }, 60000);
               } finally {
+                setDownloadComplete(true);
                 // Clean up OPFS temporary files after download
                 await cleanupOPFS();
               }
             }}
             className="ev-download-btn"
           >
-            📄 Download Protected HTML
+            ⬇️ Download Protected Video
           </button>
+
+          {/* Post-download confirmation */}
+          {downloadComplete && (
+            <div className="ev-download-confirm">
+              ✓ Both files downloaded. Remember to upload them together to the <strong>same directory</strong> on your host.
+            </div>
+          )}
 
           {/* Integration Code Box */}
           <div className="ev-embed-section">
@@ -440,7 +508,7 @@ export default function VerifyFluxStudio() {
               <button
                 className="ev-copy-btn"
                 onClick={() => {
-                  const code = `<iframe\n  src="${result.generatedFileName}"\n  width="800"\n  height="450"\n  style="border: none; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);"\n  allow="autoplay; encrypted-media; fullscreen"\n  loading="lazy"\n  referrerpolicy="no-referrer"\n  sandbox="allow-scripts allow-same-origin"\n  allowfullscreen>\n</iframe>`;
+                  const code = `<!-- Both ${result.htmlFileName} and ${result.binFileName} must be in the same directory -->\n<iframe\n  src="${result.htmlFileName}"\n  width="800"\n  height="450"\n  style="border: none; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);"\n  allow="autoplay; encrypted-media; fullscreen"\n  loading="lazy"\n  referrerpolicy="no-referrer"\n  sandbox="allow-scripts allow-same-origin"\n  allowfullscreen>\n</iframe>`;
                   navigator.clipboard.writeText(code);
                   setCopySuccess(true);
                   setTimeout(() => setCopySuccess(false), 2000);
@@ -453,8 +521,10 @@ export default function VerifyFluxStudio() {
                 )}
               </button>
             </div>
-            <pre className="ev-embed-code"><code>{`<iframe
-  src="${result.generatedFileName}"
+            <pre className="ev-embed-code"><code>{`<!-- Both ${result.htmlFileName} and ${result.binFileName}
+     must be in the same directory -->
+<iframe
+  src="${result.htmlFileName}"
   width="800"
   height="450"
   style="border: none; border-radius: 8px;
@@ -466,7 +536,7 @@ export default function VerifyFluxStudio() {
   allowfullscreen>
 </iframe>`}</code></pre>
             <p className="ev-embed-note">
-              💡 <strong>Tip:</strong> Adjust the <code>width</code> and <code>height</code> values to fit your layout. Use <code>width="100%"</code> for responsive designs. The <code>src</code> path should point to wherever you host the downloaded HTML file.
+              💡 <strong>Tip:</strong> Both <code>{result.htmlFileName}</code> and <code>{result.binFileName}</code> must be in the same directory. Adjust <code>width</code>/<code>height</code> to fit your layout. Use <code>width="100%"</code> for responsive designs.
             </p>
           </div>
         </Panel>
@@ -999,6 +1069,72 @@ export default function VerifyFluxStudio() {
 
         .ev-download-btn:hover {
           background: #059669;
+        }
+
+        /* File Manifest */
+        .ev-file-manifest {
+          background: var(--bg-primary);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          padding: 12px 16px;
+          margin-bottom: 16px;
+        }
+
+        .ev-file-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 6px 0;
+        }
+
+        .ev-file-row + .ev-file-row {
+          border-top: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .ev-file-icon {
+          font-size: 1.1rem;
+          flex-shrink: 0;
+        }
+
+        .ev-file-name {
+          font-family: var(--font-mono);
+          font-size: 0.78rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          flex: 1;
+          word-break: break-all;
+        }
+
+        .ev-file-size {
+          font-family: var(--font-mono);
+          font-size: 0.7rem;
+          color: var(--text-muted);
+          flex-shrink: 0;
+        }
+
+        /* Hosting Warning */
+        .ev-hosting-warning {
+          background: rgba(251, 191, 36, 0.08);
+          border: 1px solid rgba(251, 191, 36, 0.25);
+          border-radius: 10px;
+          padding: 12px 16px;
+          margin-bottom: 20px;
+          font-size: 0.78rem;
+          color: #fbbf24;
+          line-height: 1.5;
+        }
+
+        /* Download Confirmation */
+        .ev-download-confirm {
+          background: rgba(16, 185, 129, 0.08);
+          border: 1px solid rgba(16, 185, 129, 0.25);
+          border-radius: 10px;
+          padding: 12px 16px;
+          margin-top: 16px;
+          font-size: 0.78rem;
+          color: #34d399;
+          line-height: 1.5;
+          animation: termFadeIn 0.3s ease-out;
         }
 
         /* Embed Section */

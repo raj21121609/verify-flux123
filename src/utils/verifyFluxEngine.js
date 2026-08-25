@@ -1,62 +1,65 @@
 // utils/verifyFluxEngine.js
 // ─────────────────────────────────────────────────────────────────────────────
-// V2 ARCHITECTURE OVERVIEW
-// ─────────────────────────
-// The key insight that fixes the upgrade attempt:
+// V3 ARCHITECTURE OVERVIEW — 2-FILE OUTPUT
+// ─────────────────────────────────────────
+// Studio produces exactly two files per video:
+//   • <name>.html — player/engine with small inline vars only
+//   • <name>.bin  — raw encrypted brick (binary, NOT base64)
 //
-//   OLD (broken): Client encrypts with tempKeys → Server tries to HMAC-derive
-//                 those same keys → impossible, they're random, never stored.
+// Both files must be uploaded to the same folder on any static host
+// (S3, Cloudflare Pages, Netlify, Vercel, GitHub Pages). The player
+// fetches segments from .bin via HTTP Range requests.
 //
-//   NEW (correct): 
-//     1. Client encrypts each 2MB segment with a random tempKey[i]
-//     2. Client wraps ALL tempKeys[] with a temporary "wrapping key" (wrapKey)
-//        using AES-256-GCM → produces ENC_KEYS_B64 blob
-//     3. wrapKey is sent to the server during save (it derives & stores nothing —
-//        save.js only stores brain + asset_secret)
-//     4. ENC_KEYS_B64 is embedded in the output HTML asset
-//     5. The SERVER can deterministically derive the wrapKey from asset_secret
-//        using HMAC — because the wrapKey IS the HMAC transport key
-//     6. On playback: client fetches transport key from vault (RSA-encrypted),
-//        uses it to decrypt ENC_KEYS_B64, recovers tempKeys[], decrypts brick
+// KEY INSIGHT — WINDOWED FFMPEG PROCESSING:
+//   Instead of processing the entire file through pass1+pass2 (which hits
+//   WASM's ~4GB memory ceiling for large sources), we process in 60-second
+//   time windows. Each window's MEMFS output is ~500MB–1GB, well within
+//   the ceiling. Brain (moov) is kept from window 0 only.
 //
-// WAIT — but then we need the server to know wrapKey at save time to verify it?
-// NO. The correct flow is even simpler:
+// KEY CHANGES FROM V2:
+//   1. processVerifyFluxVideo uses windowed -ss/-t/-copyts per window
+//   2. generateSmartAsset outputs { htmlHandle, binHandle } — no base64 step
+//   3. Player template uses Range-fetch with prefetch + ManagedMediaSource
+//   4. No manifest.json, no BRICK_B64, no zip
 //
-//     1. Client generates tempKeys[] randomly
-//     2. Server generates asset_secret randomly at save time
-//     3. Server derives transportKey = HMAC(HMAC(masterKey, assetSecret), 'transport')
-//     4. BUT we can't do step 3 at save time on the client because masterKey is secret!
+// CRYPTO ARCHITECTURE (unchanged from V2):
+//   INGEST:
+//     a. Client encrypts segments with random tempKeys[]
+//     b. Client calls /api/save → server stores brain + asset_secret → returns assetID
+//     c. Client calls /api/unlock with its RSA pubkey → server returns transportKey
+//        (encrypted with RSA) — yes, this happens right after save, just once
+//     d. Client uses transportKey to AES-GCM encrypt the tempKeys[] → ENC_KEYS_B64
+//     e. ENC_KEYS_B64 is embedded in the HTML asset (safe — useless without transportKey)
 //
-// CORRECT FINAL FLOW (what is actually implemented here):
-//     INGEST:
-//       a. Client encrypts segments with random tempKeys[]
-//       b. Client calls /api/save → server stores brain + asset_secret → returns assetID
-//       c. Client calls /api/unlock with its RSA pubkey → server returns transportKey
-//          (encrypted with RSA) — yes, this happens right after save, just once
-//       d. Client uses transportKey to AES-GCM encrypt the tempKeys[] → ENC_KEYS_B64
-//       e. ENC_KEYS_B64 is embedded in the HTML asset (safe — useless without transportKey)
-//
-//     PLAYBACK:
-//       f. Viewer's client calls /api/unlock with its RSA pubkey + assetID
-//       g. Server re-derives the SAME transportKey from stored asset_secret
-//       h. Returns it RSA-encrypted
-//       i. Client decrypts → gets transportKey → decrypts ENC_KEYS_B64 → gets tempKeys[]
-//       j. Decrypts each brick segment → plays video
+//   PLAYBACK:
+//     f. Viewer's client calls /api/unlock with its RSA pubkey + assetID
+//     g. Server re-derives the SAME transportKey from stored asset_secret
+//     h. Returns it RSA-encrypted
+//     i. Client decrypts → gets transportKey → decrypts ENC_KEYS_B64 → gets tempKeys[]
+//     j. Fetches .bin segments via Range requests → decrypts → plays video
 //
 // This means:
 //   ✓ tempKeys never touch the network in plaintext
 //   ✓ ENC_KEYS_B64 in HTML is useless without the vault
 //   ✓ Server is fully stateless for playback (just HMAC math)
 //   ✓ Kill switch works: killed=true → vault returns 403 → no transportKey
+//   ✓ .bin is raw binary (no base64) — 25% smaller output, faster export
+//   ✓ Player starts painting after 1st segment fetch, not full download
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 // fetchFile removed — we use WORKERFS mount for zero-copy input instead
 
-const ffmpeg = new FFmpeg();
+let ffmpeg = new FFmpeg();
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SEGMENT_SIZE = 2 * 1024 * 1024; // 2MB per segment — good balance for MSE
+const WINDOW_SECONDS = 60;            // 60s per FFmpeg processing window
+
+// ffmpeg.wasm accumulates internal WASM state across exec() calls that
+// eventually causes "index out of bounds" corruption (typically after ~100-120
+// execs). Re-creating the FFmpeg instance is the only reliable fix.
+const REINIT_INTERVAL = 20; // Reinit every 20 windows (= 40 exec calls)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -90,6 +93,20 @@ const patchFtypBrand = (uint8) => {
     }
     return uint8;
 };
+
+// ─── Filename Sanitization ────────────────────────────────────────────────────
+
+function sanitizeBasename(originalFilename) {
+    const nameOnly = originalFilename.replace(/\.[^./\\]+$/, '');
+    const slug = nameOnly
+        .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9-_]+/g, '-')
+        .replace(/-+/g, '-').replace(/^-|-$/g, '')
+        .toLowerCase();
+    return slug || ('video-' + Date.now());
+}
+
+// ─── MP4 Box Helpers ──────────────────────────────────────────────────────────
 
 const removeUdtaFromBrain = (uint8) => {
     let offset = 0;
@@ -169,26 +186,6 @@ const detectAudioCodec = (uint8) => {
     return 'mp4a.40.2';
 };
 
-const splitFragmentedMp4 = (uint8) => {
-    let offset = 0, splitIndex = -1, foundMoov = false;
-    const log = [];
-    while (offset < uint8.length - 8) {
-        const size = readUint32(uint8, offset);
-        const type = readBoxType(uint8, offset);
-        log.push('  offset=' + offset + ' type=' + type + ' size=' + size);
-        if (type === 'moov') foundMoov = true;
-        if (type === 'moof' || type === 'mdat') { splitIndex = offset; break; }
-        if (size < 8) break;
-        offset += size;
-    }
-    console.log('[Engine] Box walk:\n' + log.join('\n'));
-    if (splitIndex === -1) throw new Error(
-        'Failed to locate moof/mdat. ' +
-        (foundMoov ? 'moov found but no moof.' : 'moov not found — FFmpeg output corrupt?')
-    );
-    return { brainBytes: uint8.slice(0, splitIndex), brickBytes: uint8.slice(splitIndex) };
-};
-
 // ─── OPFS Helpers ─────────────────────────────────────────────────────────────
 
 // Walk MP4 top-level boxes from an OPFS file to find the brain/brick split point.
@@ -221,19 +218,60 @@ const splitFragmentedMp4FromOPFS = async (fileHandle) => {
 };
 
 // Names of temporary OPFS files used during processing.
-const OPFS_FILES = ['vf_defrag.mp4', 'vf_fragmented.mp4', 'vf_encrypted.bin', 'vf_output.html'];
+const OPFS_FILES = [
+    'vf_defrag.mp4', 'vf_fragmented.mp4', 'vf_encrypted.bin', 'vf_output.html',
+    'vf_window_defrag.mp4', 'vf_window_frag.mp4'
+];
 
 // Clean up all temporary OPFS files created during processing.
+// Also cleans up any leftover FFmpeg segment files (vf_seg_NNN.mp4).
 export const cleanupOPFS = async () => {
     try {
         const root = await navigator.storage.getDirectory();
         for (const name of OPFS_FILES) {
             try { await root.removeEntry(name); } catch (e) { /* file may not exist */ }
         }
+        // Clean up any leftover segment files from FFmpeg pass 2
+        for await (const [name] of root) {
+            if (name.startsWith('vf_seg_') && name.endsWith('.mp4')) {
+                try { await root.removeEntry(name); } catch (e) { /* ok */ }
+            }
+        }
         console.log('[Engine] OPFS cleanup complete');
     } catch (e) {
         console.warn('[Engine] OPFS cleanup failed:', e);
     }
+};
+
+// Chunk size for shuttling data between WASM FS and OPFS.
+// 16MB is a good balance — small enough to avoid memory pressure,
+// large enough to avoid excessive I/O overhead.
+const SHUTTLE_CHUNK_SIZE = 16 * 1024 * 1024; // 16MB
+
+// Shuttle a file from WASM FS to an OPFS writable stream in chunks.
+// The browser's OPFS FileSystemWritableFileStream.write() API caps at 2GB per
+// single write call, so we MUST write in smaller chunks.
+const shuttleWasmToOPFS = async (ffmpegInst, wasmFileName, opfsWritable, onChunkProgress) => {
+    console.log('[Engine] Shuttling', wasmFileName, 'to OPFS...');
+    let data = await ffmpegInst.readFile(wasmFileName);
+    // Write in SHUTTLE_CHUNK_SIZE (16MB) chunks to stay under the 2GB OPFS write limit
+    const totalSize = data.byteLength;
+    let written = 0;
+    while (written < totalSize) {
+        const end = Math.min(written + SHUTTLE_CHUNK_SIZE, totalSize);
+        // We MUST allocate a new Uint8Array (and thus a fresh ArrayBuffer) here.
+        // Even though subarray() creates a small 16MB view, it shares the massive 
+        // >2GB backing ArrayBuffer. Some browsers (like Chrome/V8) reject ANY write
+        // if the underlying backing buffer exceeds 2GB, throwing DOMException.
+        const chunk = new Uint8Array(data.subarray(written, end));
+        await opfsWritable.write(chunk);
+        written = end;
+        if (onChunkProgress) onChunkProgress(written, totalSize);
+    }
+    data = null; // Release for GC immediately
+    await opfsWritable.close();
+    await ffmpegInst.deleteFile(wasmFileName);
+    console.log('[Engine] Shuttled', (totalSize / 1024 / 1024).toFixed(1), 'MB to OPFS');
 };
 
 // AES-CTR encrypt a single segment.
@@ -303,116 +341,259 @@ const fetchTransportKey = async (assetID, vaultBaseUrl, ingestToken = null) => {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export const processVerifyFluxVideo = async (file) => {
+export const processVerifyFluxVideo = async (file, onProgress) => {
     if (!ffmpeg.loaded) await ffmpeg.load();
 
-    ffmpeg.on('log',      ({ message })  => console.log('[FFmpeg]', message));
-    ffmpeg.on('progress', ({ progress }) => console.log('[FFmpeg]', Math.round(progress * 100) + '%'));
+    // Progress layout (0-90%, caller handles 90-100%):
+    //   Each window gets an equal share of the 0-90% range.
+    //   Within each window:
+    //     0-40%   = FFmpeg pass 1 (defrag)
+    //     40-45%  = Shuttle pass 1 to OPFS
+    //     45-75%  = FFmpeg pass 2 (fragment)
+    //     75-80%  = Shuttle pass 2 to OPFS
+    //     80-100% = Split + encrypt segments
+
+    const reportProgress = (pct, label) => {
+        if (onProgress) onProgress({ pct: Math.round(pct), label });
+    };
+
+    // Mutable state for per-exec FFmpeg progress mapping
+    let ffmpegPctBase = 0;
+    let ffmpegPctRange = 0;
+    let ffmpegPhaseLabel = '';
+
+    // Duration detection from FFmpeg log output
+    let totalDuration = null;
+
+    const logHandler = ({ message }) => {
+        if (message === 'Aborted()' || message === 'Aborted') return;
+        console.log('[FFmpeg]', message);
+        // Capture duration from FFmpeg input analysis (first occurrence only)
+        if (totalDuration === null) {
+            const match = message.match(/Duration:\s*(\d+):(\d+):(\d+)\.(\d+)/);
+            if (match) {
+                totalDuration = parseInt(match[1]) * 3600 + parseInt(match[2]) * 60 +
+                                parseInt(match[3]) + parseInt(match[4]) / 100;
+                console.log('[Engine] Detected duration:', totalDuration.toFixed(2), 's');
+            }
+        }
+    };
+
+    const progressHandler = ({ progress }) => {
+        const pct = Math.round(progress * 100);
+        reportProgress(ffmpegPctBase + pct * ffmpegPctRange / 100, ffmpegPhaseLabel + pct + '%');
+    };
+
+    ffmpeg.on('log', logHandler);
+    ffmpeg.on('progress', progressHandler);
 
     const opfsRoot = await navigator.storage.getDirectory();
 
     console.log('[Engine] Input:', file.name, (file.size / 1024 / 1024).toFixed(1), 'MB');
 
-    // ── Mount input via WORKERFS (zero-copy — FFmpeg reads from disk, not RAM) ──
+    // ── Mount input via WORKERFS (zero-copy — stays mounted for all windows) ──
     await ffmpeg.createDir('/input');
     await ffmpeg.mount('WORKERFS', { files: [file] }, '/input');
     const inputPath = '/input/' + file.name;
 
-    // ── Pass 1: defragment ──────────────────────────────────────────────────
-    console.log('[Engine] Pass 1: defragmenting...');
+    // ── Window 0, Pass 1: defrag (also probes duration) ─────────────────────
+    reportProgress(0, 'Analyzing video…');
+    console.log('[Engine] Window 1: defragmenting (also probing duration)...');
+    ffmpegPctBase = 0;
+    ffmpegPctRange = 5; // Temporary small range until we know total windows
+    ffmpegPhaseLabel = 'Analyzing… ';
+
     await ffmpeg.exec([
         '-probesize', '50000000', '-analyzeduration', '50000000',
         '-err_detect', 'ignore_err',
+        '-ss', '0', '-t', String(WINDOW_SECONDS), '-copyts',
         '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0?',
         '-c', 'copy', '-map_metadata', '-1', '-ignore_unknown',
         '-movflags', '+faststart', '-fflags', '+genpts', 'defrag.mp4'
     ]);
 
-    // Verify ffmpeg produced output (will fail for unsupported codecs like AV1 on some builds)
-    let defragData;
+    // Verify FFmpeg produced output
     try {
-        defragData = await ffmpeg.readFile('defrag.mp4');
+        const files = await ffmpeg.listDir('/');
+        if (!files.some(f => f.name === 'defrag.mp4')) throw new Error('not found');
     } catch (fsErr) {
+        ffmpeg.off('log', logHandler);
+        ffmpeg.off('progress', progressHandler);
         throw new Error(
             'FFmpeg failed to process the video. This may be caused by an unsupported codec (e.g. AV1). ' +
             'Try converting your video to H.264/MP4 format first, or upload an MP4 encoded with H.264.'
         );
     }
 
-    // Shuttle defrag output to OPFS, free WASM FS memory
-    console.log('[Engine] Shuttling pass 1 output to OPFS...');
-    const defragHandle = await opfsRoot.getFileHandle('vf_defrag.mp4', { create: true });
-    const defragWritable = await defragHandle.createWritable();
-    await defragWritable.write(defragData);
-    await defragWritable.close();
-    await ffmpeg.deleteFile('defrag.mp4');
-    // Unmount WORKERFS input to free resources
+    // Calculate window count from probed duration
+    const totalWindows = (totalDuration && totalDuration > WINDOW_SECONDS)
+        ? Math.ceil(totalDuration / WINDOW_SECONDS) : 1;
+    const windowPctSize = 90 / totalWindows; // Each window's share of the 0-90% range
+
+    console.log('[Engine] Duration:', totalDuration?.toFixed(2) || 'unknown',
+                's | Windows:', totalWindows);
+
+    // ── State across windows ──
+    const tempKeys = [];
+    let totalSegments = 0;
+    let brainBytes = null;
+    let codec = null;
+    let audioCodec = null;
+
+    // Create the encrypted output brick file (persists across all windows)
+    const encHandle = await opfsRoot.getFileHandle('vf_encrypted.bin', { create: true });
+    const encWritable = await encHandle.createWritable();
+
+    // ── Process each window ─────────────────────────────────────────────────
+    for (let w = 0; w < totalWindows; w++) {
+        const windowBase = w * windowPctSize;
+        const windowStart = w * WINDOW_SECONDS;
+        console.log('[Engine] === Window ' + (w + 1) + '/' + totalWindows +
+                    ' (start=' + windowStart + 's) ===');
+
+        // ── Reinit FFmpeg periodically to prevent WASM corruption ──
+        if (w > 0 && w % REINIT_INTERVAL === 0) {
+            console.log('[Engine] Re-initializing FFmpeg (every ' + REINIT_INTERVAL + ' windows)...');
+            reportProgress(windowBase, 'Re-initializing FFmpeg…');
+            try { await ffmpeg.unmount('/input'); } catch(e) { /* ok */ }
+            try { await ffmpeg.deleteDir('/input'); } catch(e) { /* ok */ }
+            ffmpeg.off('log', logHandler);
+            ffmpeg.off('progress', progressHandler);
+            await ffmpeg.terminate();
+            ffmpeg = new FFmpeg();
+            await ffmpeg.load();
+            ffmpeg.on('log', logHandler);
+            ffmpeg.on('progress', progressHandler);
+            await ffmpeg.createDir('/input');
+            await ffmpeg.mount('WORKERFS', { files: [file] }, '/input');
+            console.log('[Engine] FFmpeg re-initialized successfully');
+        }
+
+        // ── Pass 1: Defrag this window ──
+        if (w > 0) {
+            // Window 0's pass 1 already ran above (during duration probe)
+            ffmpegPctBase = windowBase;
+            ffmpegPctRange = windowPctSize * 0.4;
+            ffmpegPhaseLabel = 'Window ' + (w + 1) + '/' + totalWindows + ' defrag… ';
+            reportProgress(windowBase, 'Defragmenting window ' + (w + 1) + '/' + totalWindows + '…');
+
+            await ffmpeg.exec([
+                '-probesize', '50000000', '-analyzeduration', '50000000',
+                '-err_detect', 'ignore_err',
+                '-ss', String(windowStart), '-t', String(WINDOW_SECONDS), '-copyts',
+                '-i', inputPath, '-map', '0:v:0', '-map', '0:a:0?',
+                '-c', 'copy', '-map_metadata', '-1', '-ignore_unknown',
+                '-movflags', '+faststart', '-fflags', '+genpts', 'defrag.mp4'
+            ]);
+        }
+
+        // ── Shuttle defrag to OPFS ──
+        const defragShuttleBase = windowBase + windowPctSize * 0.4;
+        reportProgress(defragShuttleBase,
+            'Window ' + (w + 1) + '/' + totalWindows + ': saving defrag…');
+        const defragHandle = await opfsRoot.getFileHandle('vf_window_defrag.mp4', { create: true });
+        const defragWritable = await defragHandle.createWritable();
+        await shuttleWasmToOPFS(ffmpeg, 'defrag.mp4', defragWritable, (written, total) => {
+            reportProgress(defragShuttleBase + (written / total) * windowPctSize * 0.05,
+                'Window ' + (w + 1) + ': saving defrag… ' + Math.round(written / total * 100) + '%');
+        });
+
+        // ── Pass 2: Fragment this window ──
+        const fragBase = windowBase + windowPctSize * 0.45;
+        ffmpegPctBase = fragBase;
+        ffmpegPctRange = windowPctSize * 0.3;
+        ffmpegPhaseLabel = 'Window ' + (w + 1) + '/' + totalWindows + ' fragment… ';
+
+        console.log('[Engine] Window ' + (w + 1) + ': fragmenting...');
+        const defragFile = await defragHandle.getFile();
+        await ffmpeg.createDir('/winpass2');
+        await ffmpeg.mount('WORKERFS', { files: [defragFile] }, '/winpass2');
+
+        await ffmpeg.exec([
+            '-i', '/winpass2/' + defragFile.name, '-map', '0:v:0', '-map', '0:a:0?',
+            '-c:v', 'copy', '-c:a', 'copy', '-map_metadata', '-1',
+            '-movflags', 'frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset',
+            '-frag_duration', '2000000', '-brand', 'isom', '-use_editlist', '0',
+            'fragmented.mp4'
+        ]);
+
+        await ffmpeg.unmount('/winpass2');
+        await ffmpeg.deleteDir('/winpass2');
+
+        // ── Shuttle fragmented to OPFS ──
+        const fragShuttleBase = windowBase + windowPctSize * 0.75;
+        reportProgress(fragShuttleBase,
+            'Window ' + (w + 1) + '/' + totalWindows + ': saving fragment…');
+        const fragHandle = await opfsRoot.getFileHandle('vf_window_frag.mp4', { create: true });
+        const fragWritable = await fragHandle.createWritable();
+        await shuttleWasmToOPFS(ffmpeg, 'fragmented.mp4', fragWritable, (written, total) => {
+            reportProgress(fragShuttleBase + (written / total) * windowPctSize * 0.05,
+                'Window ' + (w + 1) + ': saving fragment… ' + Math.round(written / total * 100) + '%');
+        });
+
+        // ── Split brain/brick from this window's fragmented output ──
+        const { brainBytes: windowBrain, brickOffset } = await splitFragmentedMp4FromOPFS(fragHandle);
+
+        if (w === 0) {
+            // Window 0: keep brain (canonical moov), detect codecs
+            brainBytes = removeUdtaFromBrain(patchFtypBrand(windowBrain));
+            codec = detectCodec(brainBytes);
+            audioCodec = detectAudioCodec(brainBytes);
+            console.log('[Engine] Brain:', brainBytes.length, 'B | Codec:', codec, '| Audio:', audioCodec);
+        } else {
+            // Later windows: discard their empty_moov header, only take moof/mdat
+            console.log('[Engine] Window ' + (w + 1) +
+                        ': discarding header (' + brickOffset + ' B), taking brick from offset');
+        }
+
+        // ── Encrypt segments from this window's brick region ──
+        const encBase = windowBase + windowPctSize * 0.8;
+        const fragFile = await fragHandle.getFile();
+        const brickSize = fragFile.size - brickOffset;
+        const windowSegments = Math.ceil(brickSize / SEGMENT_SIZE);
+
+        console.log('[Engine] Window ' + (w + 1) + ': encrypting ' + windowSegments + ' segments...');
+        for (let i = 0; i < windowSegments; i++) {
+            const segStart = brickOffset + (i * SEGMENT_SIZE);
+            const segEnd = Math.min(segStart + SEGMENT_SIZE, fragFile.size);
+            // Read one 2MB segment from OPFS
+            const plainBuf = await fragFile.slice(segStart, segEnd).arrayBuffer();
+            const plain = new Uint8Array(plainBuf);
+            const key = crypto.getRandomValues(new Uint8Array(32));
+            const enc = await aesEncryptSegment(plain, key);
+            // Append encrypted segment to the persistent brick file
+            await encWritable.write(enc);
+            tempKeys.push([...key].map(b => b.toString(16).padStart(2, '0')).join(''));
+            totalSegments++;
+
+            const windowEncPct = ((i + 1) / windowSegments) * windowPctSize * 0.2;
+            reportProgress(encBase + windowEncPct,
+                'Window ' + (w + 1) + ': encrypting ' + (i + 1) + '/' + windowSegments);
+
+            // Log periodically
+            if ((i + 1) % 50 === 0 || i === 0 || i === windowSegments - 1) {
+                console.log('[Engine] Window ' + (w + 1) + ' encrypting segment ' + (i + 1) + '/' + windowSegments +
+                            ' (global ' + totalSegments + ')');
+            }
+        }
+
+        // ── Cleanup this window's temp files ──
+        try { await opfsRoot.removeEntry('vf_window_defrag.mp4'); } catch (e) { /* ok */ }
+        try { await opfsRoot.removeEntry('vf_window_frag.mp4'); } catch (e) { /* ok */ }
+    }
+
+    // ── Finalize ──
+    await encWritable.close();
+
+    // Unmount source input
     await ffmpeg.unmount('/input');
     await ffmpeg.deleteDir('/input');
 
-    // ── Pass 2: fragment ────────────────────────────────────────────────────
-    // Read OPFS defrag file back as a File, write to WASM FS for pass 2
-    console.log('[Engine] Pass 2: fragmenting...');
-    const defragFile = await defragHandle.getFile();
-    const defragBytes = new Uint8Array(await defragFile.arrayBuffer());
-    await ffmpeg.writeFile('defrag_in.mp4', defragBytes);
-    // Free the JS copy immediately
-    // (defragBytes will be GC'd after this scope)
+    // Remove FFmpeg event handlers to avoid accumulation on repeated calls
+    ffmpeg.off('log', logHandler);
+    ffmpeg.off('progress', progressHandler);
 
-    await ffmpeg.exec([
-        '-i', 'defrag_in.mp4', '-map', '0:v:0', '-map', '0:a:0?',
-        '-c:v', 'copy', '-c:a', 'copy', '-map_metadata', '-1',
-        '-movflags', 'frag_keyframe+empty_moov+default_base_moof+omit_tfhd_offset',
-        '-frag_duration', '2000000', '-brand', 'isom', '-use_editlist', '0',
-        'fragmented.mp4'
-    ]);
-
-    // Shuttle fragmented output to OPFS, free WASM FS memory
-    console.log('[Engine] Shuttling pass 2 output to OPFS...');
-    const fragData = await ffmpeg.readFile('fragmented.mp4');
-    const fragHandle = await opfsRoot.getFileHandle('vf_fragmented.mp4', { create: true });
-    const fragWritable = await fragHandle.createWritable();
-    await fragWritable.write(fragData);
-    await fragWritable.close();
-    await ffmpeg.deleteFile('fragmented.mp4');
-    await ffmpeg.deleteFile('defrag_in.mp4');
-    // Also clean up OPFS defrag (no longer needed)
-    try { await opfsRoot.removeEntry('vf_defrag.mp4'); } catch (e) { /* ok */ }
-
-    // ── Split brain/brick from OPFS ─────────────────────────────────────────
-    console.log('[Engine] Splitting brain/brick from OPFS...');
-    const { brainBytes: rawBrain, brickOffset } = await splitFragmentedMp4FromOPFS(fragHandle);
-    const brainBytes = removeUdtaFromBrain(patchFtypBrand(rawBrain));
-    const codec      = detectCodec(brainBytes);
-    const audioCodec = detectAudioCodec(brainBytes);
-
-    // ── Encrypt segment-by-segment to OPFS ──────────────────────────────────
-    console.log('[Engine] Encrypting segments to OPFS...');
-    const fragFile   = await fragHandle.getFile();
-    const brickSize  = fragFile.size - brickOffset;
-    const totalSegments = Math.ceil(brickSize / SEGMENT_SIZE);
-    const tempKeys = [];   // Array of hex strings, one per segment
-
-    const encHandle   = await opfsRoot.getFileHandle('vf_encrypted.bin', { create: true });
-    const encWritable = await encHandle.createWritable();
-
-    for (let i = 0; i < totalSegments; i++) {
-        const segStart = brickOffset + (i * SEGMENT_SIZE);
-        const segEnd   = Math.min(segStart + SEGMENT_SIZE, fragFile.size);
-        // Read one 2MB segment from OPFS
-        const plainBuf = await fragFile.slice(segStart, segEnd).arrayBuffer();
-        const plain    = new Uint8Array(plainBuf);
-        const key      = crypto.getRandomValues(new Uint8Array(32));
-        const enc      = await aesEncryptSegment(plain, key);
-        // Append encrypted segment to OPFS output
-        await encWritable.write(enc);
-        tempKeys.push([...key].map(b => b.toString(16).padStart(2, '0')).join(''));
-    }
-    await encWritable.close();
-
-    // Clean up OPFS fragmented file (no longer needed)
-    try { await opfsRoot.removeEntry('vf_fragmented.mp4'); } catch (e) { /* ok */ }
-
+    console.log('[Engine] All ' + totalWindows + ' windows processed — ' + totalSegments + ' total segments');
     console.log('[Engine] Brain:', brainBytes.length, 'B | Segments:', totalSegments,
                 '| Codec:', codec, '| Audio:', audioCodec);
 
@@ -454,59 +635,52 @@ export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToke
     console.log('[Engine] Encrypting temp keys with transport key...');
     const encKeysB64 = await encryptTempKeys(data.tempKeys, authData.transportKey);
 
-    // ── Stream-write HTML to OPFS ───────────────────────────────────────────
-    // Instead of building one giant HTML string with the entire base64 brick,
-    // we write preamble → stream base64 chunks → epilogue directly to OPFS.
-    const opfsRoot = await navigator.storage.getDirectory();
-    const htmlHandle = await opfsRoot.getFileHandle('vf_output.html', { create: true });
-    const htmlWritable = await htmlHandle.createWritable();
+    // ── Derive output filenames from sanitized basename ──
+    const basename    = sanitizeBasename(data.fileName);
+    const binFileName  = basename + '.bin';
+    const htmlFileName = basename + '.html';
 
-    // Write HTML preamble (everything up to and including the opening quote of BRICK_B64)
-    await htmlWritable.write(generateHtmlPreamble({
-        fileName:    data.fileName,
+    // ── The encrypted brick is already in OPFS as 'vf_encrypted.bin' ──
+    // No base64 encoding needed — this IS the .bin output (raw binary).
+    // This skips the entire base64 streaming step, making export faster.
+    const binHandle = data.encBrickHandle;
+    const binFile   = await binHandle.getFile();
+    const brickTotalSize = binFile.size;
+
+    // ── Write the compact HTML player to OPFS ──
+    const opfsRoot   = await navigator.storage.getDirectory();
+    const htmlHandle  = await opfsRoot.getFileHandle('vf_output.html', { create: true });
+    const htmlWritable = await htmlHandle.createWritable();
+    await htmlWritable.write(generateHtmlPlayer({
+        fileName:     data.fileName,
         assetID,
-        vaultUrl:    VAULT_URL,
+        vaultUrl:     VAULT_URL,
         codec,
         audioCodec,
         encKeysB64,
         segmentCount: data.segmentCount,
-        segmentSize:  SEGMENT_SIZE
+        segmentSize:  SEGMENT_SIZE,
+        brickFile:    binFileName,
+        brickTotalSize,
     }));
-
-    // Stream base64-encode each 2MB encrypted chunk from OPFS
-    const encBrickFile = await data.encBrickHandle.getFile();
-    const CHUNK = SEGMENT_SIZE; // Match segment size for aligned base64
-    let totalB64Chars = 0;
-    for (let i = 0; i < encBrickFile.size; i += CHUNK) {
-        const slice = await encBrickFile.slice(i, Math.min(i + CHUNK, encBrickFile.size)).arrayBuffer();
-        const b64chunk = uint8ToBase64(new Uint8Array(slice));
-        totalB64Chars += b64chunk.length;
-        await htmlWritable.write(b64chunk);
-    }
-
-    // Write HTML epilogue (closing quote + rest of HTML/JS)
-    await htmlWritable.write(generateHtmlEpilogue());
     await htmlWritable.close();
 
-    console.log('[Engine] HTML asset written to OPFS:', assetID,
-                '| Segments:', data.segmentCount,
-                '| Brick B64:', totalB64Chars, 'chars');
+    console.log('[Engine] 2-file asset generated:',
+                htmlFileName, '(player) +', binFileName,
+                '(' + (brickTotalSize / 1024 / 1024).toFixed(1) + ' MB brick)');
 
-    // Clean up OPFS encrypted brick (now embedded in HTML)
-    try { await opfsRoot.removeEntry('vf_encrypted.bin'); } catch (e) { /* ok */ }
-
-    return htmlHandle; // Return OPFS FileHandle, not Blob
+    return { htmlHandle, binHandle, htmlFileName, binFileName };
 };
 
-// ─── HTML Template (split into Preamble + Epilogue for streaming) ─────────────
-// The HTML asset is written to OPFS in three parts:
-//   1. Preamble: DOCTYPE through `var BRICK_B64 = '`
-//   2. Base64 brick data: streamed chunk-by-chunk from OPFS encrypted file
-//   3. Epilogue: `';` through `</html>`
-// This avoids ever holding the entire base64 string in memory.
+// ─── HTML Player Template ─────────────────────────────────────────────────────
+// Single function that returns the complete HTML player document.
+// Contains only small inline vars (brain from vault, encrypted key blob,
+// BRICK_FILE, SEGMENT_SIZE, BRICK_TOTAL_SIZE). No brick data, no manifest.
+// The player fetches encrypted segments from .bin via HTTP Range requests.
 
-function generateHtmlPreamble({ fileName, assetID, vaultUrl, codec, audioCodec,
-                                  encKeysB64, segmentCount, segmentSize }) {
+function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
+                               encKeysB64, segmentCount, segmentSize,
+                               brickFile, brickTotalSize }) {
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -596,7 +770,7 @@ function generateHtmlPreamble({ fileName, assetID, vaultUrl, codec, audioCodec,
         <p id="dbg"></p>
     </div>
     <!-- Hidden video element (decode source only) -->
-    <video id="player" playsinline muted></video>
+    <video id="player" controls controlsList="nodownload" playsinline muted disableRemotePlayback></video>
     <!-- Canvas-based player with forensic watermark pipeline -->
     <div id="vf-wrap">
         <canvas id="vf-canvas"></canvas>
@@ -616,37 +790,35 @@ function generateHtmlPreamble({ fileName, assetID, vaultUrl, codec, audioCodec,
 
 <script>
 // ── Asset constants (non-sensitive — brick is encrypted, keys blob is encrypted) ──
-var ENC_KEYS_B64 = '${encKeysB64}';
-var ASSET_ID     = '${assetID}';
-var VAULT_URL    = '${vaultUrl}';
-var CODEC        = '${codec}';
-var AUDIO        = '${audioCodec}';
-var MIME_TYPE    = 'video/mp4; codecs="' + CODEC + ', ' + AUDIO + '"';
-var TOTAL_SEGS   = ${segmentCount};
-var SEG_SIZE     = ${segmentSize};
-var BRICK_B64    = '`;
-}
+var ENC_KEYS_B64     = '${encKeysB64}';
+var ASSET_ID         = '${assetID}';
+var VAULT_URL        = '${vaultUrl}';
+var CODEC            = '${codec}';
+var AUDIO            = '${audioCodec}';
+var MIME_TYPE        = 'video/mp4; codecs="' + CODEC + ', ' + AUDIO + '"';
+var TOTAL_SEGS       = ${segmentCount};
+var SEG_SIZE         = ${segmentSize};
+var BRICK_FILE       = '${brickFile}';
+var BRICK_TOTAL_SIZE = ${brickTotalSize};
 
-function generateHtmlEpilogue() {
-    return `';
+// ── Resolve .bin URL relative to this page's location ──
+var BRICK_URL = new URL(BRICK_FILE, location.href).href;
 
-// ── Lazy per-segment Base64 decoding ─────────────────────────────────────────
-// Instead of decoding the entire multi-GB BRICK_B64 string at once (OOM),
-// we decode only the segment needed for current playback.
-// Each 2MB encrypted segment encodes to ceil(2MB * 4/3) base64 characters.
-// The last segment may be shorter.
-var B64_SEG_CHARS = Math.ceil(SEG_SIZE * 4 / 3);
-
-function getEncryptedSegment(index) {
-    var start = index * B64_SEG_CHARS;
-    var end   = Math.min(start + B64_SEG_CHARS, BRICK_B64.length);
-    var chunk = BRICK_B64.substring(start, end);
-    return b64ToBytes(chunk);
+// ── Segment fetching via HTTP Range requests ─────────────────────────────────
+async function fetchSegment(index) {
+    var start = index * SEG_SIZE;
+    var end   = Math.min(start + SEG_SIZE, BRICK_TOTAL_SIZE) - 1;
+    var res = await fetch(BRICK_URL, {
+        headers: { Range: 'bytes=' + start + '-' + end }
+    });
+    if (res.status !== 206)
+        console.warn('Host did not honor Range request — verify static hosting supports Range headers');
+    return new Uint8Array(await res.arrayBuffer());
 }
 
 // ── Utilities ────────────────────────────────────────────────────────────────
 function b64ToBytes(b64) {
-    var s = atob(b64.replace(/\\s/g, ''));
+    var s = atob(b64.replace(/\\\\s/g, ''));
     var o = new Uint8Array(s.length);
     for (var i = 0; i < s.length; i++) o[i] = s.charCodeAt(i);
     return o;
@@ -751,10 +923,10 @@ async function initWatermarks() {
     try { VIEWER_IP = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
     var info = VIEWER_IP + ' | ' + window.location.href + ' | ' + new Date().toISOString().slice(0,19);
     var wms = document.getElementById('wm-s');
-    wms.textContent = info + '\\n' + info + '\\n' + info;
+    wms.textContent = info + '\\\\n' + info + '\\\\n' + info;
     wms.style.display = 'flex';
     var wmd = document.getElementById('wm-d');
-    wmd.textContent = VIEWER_IP + '\\n' + window.location.hostname;
+    wmd.textContent = (typeof VIEWER_IP !== 'undefined' ? VIEWER_IP : ip) + '\n' + window.location.hostname;
     wmd.style.display = 'block';
     function mv() { wmd.style.left = (5+Math.random()*75)+'vw'; wmd.style.top = (5+Math.random()*85)+'vh'; }
     mv(); setInterval(mv, 30000);
@@ -1081,8 +1253,18 @@ document.getElementById('btn').addEventListener('click', async function() {
         step(2, 'Decrypting key manifest...');
         var tempKeys   = await decryptKeyBlob(ENC_KEYS_B64, auth.transportKey);
         var brainBytes = b64ToBytes(auth.brain);
-        // Lazy decoding — no b64ToBytes(BRICK_B64) call here!
         console.log('Brain:', brainBytes.length, 'B | Keys:', tempKeys.length);
+
+        // ── Detect best streaming API ────────────────────────────────────────
+        // Priority: ManagedMediaSource (iOS 17.1+) > MediaSource > Blob fallback
+        var MSC = null;
+        if (typeof ManagedMediaSource !== 'undefined' && ManagedMediaSource.isTypeSupported(MIME_TYPE)) {
+            MSC = ManagedMediaSource;
+            console.log('[Player] Using ManagedMediaSource (iOS 17.1+)');
+        } else if (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(MIME_TYPE)) {
+            MSC = MediaSource;
+            console.log('[Player] Using MediaSource');
+        }
 
         // ── iOS / Safari without MediaSource ────────────────────────────────
         if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(MIME_TYPE)) {
@@ -1099,8 +1281,22 @@ document.getElementById('btn').addEventListener('click', async function() {
             full.set(brainBytes, 0);
             var pos = brainBytes.length;
             for (var i = 0; i < decSegs.length; i++) { full.set(decSegs[i], pos); pos += decSegs[i].length; }
+        }
 
-            var blobUrl = URL.createObjectURL(new Blob([full], { type: 'video/mp4' }));
+        // ── Legacy fallback: Blob URL (pre-MMS, pre-MSE browsers) ────────────
+        if (!MSC) {
+            step(3, 'Legacy mode — fetching and decrypting all segments...');
+            // Fetch + decrypt segments one at a time via Range requests.
+            // Build Blob from parts — more memory-efficient than one big array.
+            var blobParts = [brainBytes];
+            for (var si = 0; si < tempKeys.length; si++) {
+                step(3, 'Fetching segment ' + (si + 1) + '/' + tempKeys.length + '...');
+                var encSeg = await fetchSegment(si);
+                var dec = await decryptSegment(encSeg, tempKeys[si]);
+                blobParts.push(dec);
+            }
+            var blobUrl = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
+            blobParts = null; // Release for GC
             document.getElementById('lock').style.display = 'none';
             document.getElementById('vf-wrap').style.display = 'block';
             player.src = blobUrl;
@@ -1115,12 +1311,12 @@ document.getElementById('btn').addEventListener('click', async function() {
             return;
         }
 
-        // ── MSE path (Chrome, Firefox, Desktop Safari) ───────────────────────
+        // ── MSE / ManagedMediaSource path ────────────────────────────────────
         step(3, 'Validating codec: ' + MIME_TYPE);
-        if (!MediaSource.isTypeSupported(MIME_TYPE)) throw new Error('Codec not supported: ' + MIME_TYPE);
+        if (!MSC.isTypeSupported(MIME_TYPE)) throw new Error('Codec not supported: ' + MIME_TYPE);
 
-        step(4, 'Initializing MediaSource...');
-        var ms = new MediaSource();
+        step(4, 'Initializing streaming engine...');
+        var ms = new MSC();
         player.src = URL.createObjectURL(ms);
         await new Promise(function(res, rej) {
             ms.addEventListener('sourceopen', res, { once: true });
@@ -1129,11 +1325,11 @@ document.getElementById('btn').addEventListener('click', async function() {
         var sb = ms.addSourceBuffer(MIME_TYPE);
         console.log('SourceBuffer mode:', sb.mode);
 
-        step(5, 'Appending init segment + segment 0...');
+        step(5, 'Fetching init segment + segment 0...');
         await new Promise(function(r) { setTimeout(r, 0); }); // yield to browser
 
-        // Decrypt and append the first segment together with brain (lazy decode)
-        var seg0enc = getEncryptedSegment(0);
+        // Fetch, decrypt, and append the first segment together with brain
+        var seg0enc = await fetchSegment(0);
         var seg0dec = await decryptSegment(seg0enc, tempKeys[0]);
         var initBuf = new Uint8Array(brainBytes.length + seg0dec.length);
         initBuf.set(brainBytes, 0);
@@ -1155,6 +1351,9 @@ document.getElementById('btn').addEventListener('click', async function() {
 
         step(6, 'Streaming remaining segments...');
         var TARGET_BUFFER = 30; // seconds of buffer ahead
+
+        // One-segment look-ahead prefetch: fetch N+1 while decoding/painting N
+        var prefetched = TOTAL_SEGS > 1 ? fetchSegment(1) : null;
 
         for (var si = 1; si < TOTAL_SEGS; si++) {
             if (ms.readyState !== 'open') break;
@@ -1190,14 +1389,15 @@ document.getElementById('btn').addEventListener('click', async function() {
                 }
             }
 
-            // Lazy decode + decrypt each segment on demand
-            var encSeg = getEncryptedSegment(si);
+            // Await the prefetched segment, start prefetching the next one
+            var encSeg = await prefetched;
+            if (si + 1 < TOTAL_SEGS) prefetched = fetchSegment(si + 1);
             var dec = await decryptSegment(encSeg, tempKeys[si]);
             await appendBuffer(sb, dec);
         }
 
         if (ms.readyState === 'open') ms.endOfStream();
-        console.log('[Engine] All segments streamed successfully');
+        console.log('[Player] All segments streamed successfully');
 
     } catch(err) {
         console.error('Playback error:', err);
