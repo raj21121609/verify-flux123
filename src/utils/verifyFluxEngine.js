@@ -693,7 +693,7 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
              font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
              display:flex;align-items:center;justify-content:center;min-height:100vh;
              overflow:hidden}
-        #player{display:none!important;width:0;height:0;position:absolute;pointer-events:none}
+        #player{opacity:0;position:absolute;width:1px;height:1px;pointer-events:none;z-index:-1}
         /* Canvas player container */
         #vf-wrap{position:fixed;top:0;left:0;width:100%;height:100%;display:none;
                  background:#000;z-index:1}
@@ -937,6 +937,7 @@ async function initWatermarks() {
 // The fingerprint survives screen recording, screenshots, and re-encoding.
 var FORENSIC_FP = null;       // 64-bit fingerprint as hex string
 var FORENSIC_MARKS = null;    // Array of {x, y, bit} mark positions
+var FORENSIC_OVERLAY = null;  // Cached off-screen canvas for GPU-accelerated marks
 var FORENSIC_CANVAS = null;
 var FORENSIC_CTX = null;
 
@@ -983,38 +984,32 @@ function deriveForensicMarks(fp, w, h) {
         }
     }
     FORENSIC_MARKS = marks;
+
+    // Cache the marks onto an off-screen canvas for GPU-accelerated blending
+    // This entirely eliminates the massive CPU overhead of per-frame pixel manipulation
+    if (!FORENSIC_OVERLAY) {
+        FORENSIC_OVERLAY = document.createElement('canvas');
+    }
+    FORENSIC_OVERLAY.width = w;
+    FORENSIC_OVERLAY.height = h;
+    var oCtx = FORENSIC_OVERLAY.getContext('2d', { willReadFrequently: false });
+    oCtx.clearRect(0, 0, w, h);
+    for (var i = 0; i < marks.length; i++) {
+        var m = marks[i];
+        // 1.5% opacity white/black for invisible watermark
+        oCtx.fillStyle = m.bit === 1 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.015)';
+        oCtx.fillRect(m.x, m.y, 2, 2);
+    }
+
     return marks;
 }
 
 // Composite forensic marks onto canvas pixel data (called every frame)
 function applyForensicMarks(ctx, w, h) {
-    if (!FORENSIC_MARKS || FORENSIC_MARKS.length === 0) return;
-    var imageData = ctx.getImageData(0, 0, w, h);
-    var d = imageData.data;
-    for (var i = 0; i < FORENSIC_MARKS.length; i++) {
-        var m = FORENSIC_MARKS[i];
-        // Apply a 2x2 pixel block mark
-        for (var dy = 0; dy < 2; dy++) {
-            for (var dx = 0; dx < 2; dx++) {
-                var px = m.x + dx;
-                var py = m.y + dy;
-                if (px >= w || py >= h) continue;
-                var idx = (py * w + px) * 4;
-                if (m.bit === 1) {
-                    // Bit 1: subtle increase in R and G channels
-                    d[idx]     = Math.min(255, d[idx] + 2);     // R +2
-                    d[idx + 1] = Math.min(255, d[idx + 1] + 1); // G +1
-                    d[idx + 2] = Math.min(255, d[idx + 2] + 1); // B +1
-                } else {
-                    // Bit 0: subtle decrease in R and G channels
-                    d[idx]     = Math.max(0, d[idx] - 1);       // R -1
-                    d[idx + 1] = Math.max(0, d[idx + 1] - 2);   // G -2
-                    d[idx + 2] = Math.max(0, d[idx + 2] - 1);   // B -1
-                }
-            }
-        }
+    if (FORENSIC_OVERLAY) {
+        // GPU-accelerated compositing instead of manual CPU pixel iteration
+        ctx.drawImage(FORENSIC_OVERLAY, 0, 0, w, h);
     }
-    ctx.putImageData(imageData, 0, 0);
 }
 
 // Report forensic fingerprint to the server alongside session
