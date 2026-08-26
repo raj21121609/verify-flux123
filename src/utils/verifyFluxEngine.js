@@ -923,10 +923,10 @@ async function initWatermarks() {
     try { VIEWER_IP = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
     var info = VIEWER_IP + ' | ' + window.location.href + ' | ' + new Date().toISOString().slice(0,19);
     var wms = document.getElementById('wm-s');
-    wms.textContent = info + '\\\\n' + info + '\\\\n' + info;
+    wms.textContent = info + '\\n' + info + '\\n' + info;
     wms.style.display = 'flex';
     var wmd = document.getElementById('wm-d');
-    wmd.textContent = (typeof VIEWER_IP !== 'undefined' ? VIEWER_IP : ip) + '\n' + window.location.hostname;
+    wmd.textContent = (typeof VIEWER_IP !== 'undefined' ? VIEWER_IP : ip) + '\\n' + window.location.hostname;
     wmd.style.display = 'block';
     function mv() { wmd.style.left = (5+Math.random()*75)+'vw'; wmd.style.top = (5+Math.random()*85)+'vh'; }
     mv(); setInterval(mv, 30000);
