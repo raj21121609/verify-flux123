@@ -1,4 +1,4 @@
-// src/context/AuthContext.jsx — Firebase Auth (with safe fallback for local dev)
+// src/context/AuthContext.jsx — Firebase Auth (replaces Supabase Auth)
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { initializeApp } from 'firebase/app';
 import {
@@ -7,21 +7,14 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-    apiKey:     import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyDummyKeyForLocalDevWithoutEnv",
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "demo-app.firebaseapp.com",
-    projectId:  import.meta.env.VITE_FIREBASE_PROJECT_ID || "demo-app",
-    appId:      import.meta.env.VITE_FIREBASE_APP_ID || "1:123456789:web:123456789",
+    apiKey:     import.meta.env.VITE_FIREBASE_API_KEY,
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    projectId:  import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    appId:      import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-let app;
-let auth;
-
-try {
-    app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-} catch (e) {
-    console.warn('[AuthContext] Firebase init warning:', e.message);
-}
+const app  = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
 
 const AuthContext = createContext(null);
 
@@ -29,55 +22,20 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(undefined); // undefined = loading
 
     useEffect(() => {
-        if (!auth) {
-            // Development fallback user if Firebase keys are missing
-            const mockUser = {
-                email: 'dev@verifyflux.local',
-                displayName: 'Dev User'
-            };
-            setUser(mockUser);
-            return;
-        }
-
-        try {
-            return onAuthStateChanged(auth, (u) => {
-                if (u) {
-                    setUser(u);
-                } else {
-                    // Fallback to dev user in local dev if not logged in
-                    setUser({ email: 'demo@verifyflux.com', displayName: 'Demo User' });
-                }
-            });
-        } catch (err) {
-            console.warn('[AuthContext] Auth listener error:', err);
-            setUser({ email: 'demo@verifyflux.com', displayName: 'Demo User' });
-        }
+        return onAuthStateChanged(auth, (u) => setUser(u ?? null));
     }, []);
 
     const signUp = async (email, password, displayName) => {
-        if (!auth) return { email, displayName };
         const c = await createUserWithEmailAndPassword(auth, email, password);
         if (displayName) await updateProfile(c.user, { displayName });
         return c.user;
     };
 
-    const signIn = (email, password) => {
-        if (!auth) return Promise.resolve({ email });
-        return signInWithEmailAndPassword(auth, email, password).then(c => c.user);
-    };
+    const signIn = (email, password) =>
+        signInWithEmailAndPassword(auth, email, password).then(c => c.user);
 
-    const signOut = () => {
-        if (!auth) {
-            setUser(null);
-            return Promise.resolve();
-        }
-        return fbSignOut(auth);
-    };
-
-    const resetPwd = (email) => {
-        if (!auth) return Promise.resolve();
-        return sendPasswordResetEmail(auth, email);
-    };
+    const signOut    = () => fbSignOut(auth);
+    const resetPwd   = (email) => sendPasswordResetEmail(auth, email);
 
     return (
         <AuthContext.Provider value={{ user, loading: user === undefined, signUp, signIn, signOut, resetPwd }}>
@@ -87,4 +45,3 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(AuthContext);
-

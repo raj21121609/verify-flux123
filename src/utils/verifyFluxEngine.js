@@ -689,50 +689,13 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
     <title>VERIFY FLUX SENTINEL: ${fileName}</title>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
-        body{background:#000;color:#fff;
+        body{background:linear-gradient(135deg,#0a0a0a,#1a1a1a);color:#fff;
              font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-             display:flex;align-items:center;justify-content:center;min-height:100vh;
-             overflow:hidden}
-        #player{opacity:0;position:absolute;width:1px;height:1px;pointer-events:none;z-index:-1}
-        /* Canvas player container */
-        #vf-wrap{position:fixed;top:0;left:0;width:100%;height:100%;display:none;
-                 background:#000;z-index:1}
-        #vf-canvas{width:100%;height:100%;object-fit:contain;display:block;
-                   background:#000;cursor:pointer}
-        /* Custom controls */
-        #vf-controls{position:absolute;bottom:0;left:0;right:0;padding:12px 16px;
-                     background:linear-gradient(transparent,rgba(0,0,0,.85));
-                     display:flex;flex-wrap:wrap;align-items:center;gap:10px;
-                     z-index:5;opacity:0;transition:opacity .3s;pointer-events:auto}
-        #vf-wrap:hover #vf-controls,#vf-controls.show{opacity:1}
-        .vf-btn{background:none;border:none;color:#fff;cursor:pointer;
-                font-size:18px;padding:4px 8px;opacity:.9;transition:opacity .2s}
-        .vf-btn:hover{opacity:1}
-        #vf-seek{flex:1;min-width:100px;height:4px;-webkit-appearance:none;
-                 appearance:none;background:rgba(255,255,255,.2);border-radius:2px;
-                 outline:none;cursor:pointer}
-        #vf-seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;
-                 border-radius:50%;background:#00ff88;cursor:pointer}
-        #vf-seek::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
-                 background:#00ff88;border:none;cursor:pointer}
-        #vf-time{font-family:monospace;font-size:12px;color:rgba(255,255,255,.7);
-                 min-width:90px;text-align:center}
-        #vf-vol{width:70px;height:4px;-webkit-appearance:none;appearance:none;
-                background:rgba(255,255,255,.2);border-radius:2px;outline:none;cursor:pointer}
-        #vf-vol::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;
-                 border-radius:50%;background:#fff;cursor:pointer}
-        #vf-vol::-moz-range-thumb{width:12px;height:12px;border-radius:50%;
-                 background:#fff;border:none;cursor:pointer}
-        /* Big center play button */
-        #vf-big-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-                     font-size:64px;color:rgba(255,255,255,.8);cursor:pointer;
-                     z-index:4;text-shadow:0 0 30px rgba(0,0,0,.5);display:none;
-                     transition:opacity .2s}
-        #vf-big-play:hover{color:#fff}
-        /* Lock screen */
+             display:flex;align-items:center;justify-content:center;min-height:100vh}
+        #player{width:100%;max-width:100vw;max-height:100vh;display:none}
         .lock{border:2px solid #00ff00;padding:3rem;background:rgba(10,10,10,0.95);
               border-radius:16px;text-align:center;max-width:500px;
-              box-shadow:0 0 40px rgba(0,255,0,0.3);z-index:10;position:relative}
+              box-shadow:0 0 40px rgba(0,255,0,0.3)}
         .lock h2{font-size:1.5rem;margin-bottom:1rem;color:#00ff00}
         .lock p{margin:1rem 0;opacity:.9}
         #btn{background:#00ff00;color:#000;border:none;padding:15px 40px;
@@ -746,19 +709,14 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
             border:3px solid rgba(0,255,0,.3);border-top-color:#00ff00;
             border-radius:50%;animation:spin 1s linear infinite;
             margin-left:8px;vertical-align:middle}
-        /* Visible overlay watermarks (legacy — kept on top of canvas) */
         #wm-s{position:fixed;top:0;left:0;width:100%;height:100%;
-              pointer-events:none;z-index:20;display:none;align-items:center;
+              pointer-events:none;z-index:10;display:none;align-items:center;
               justify-content:center;opacity:.012;color:#fff;font-size:1.8vw;
               font-weight:bold;font-family:monospace;text-align:center;
               word-break:break-all;user-select:none;white-space:pre-wrap}
-        #wm-d{position:fixed;pointer-events:none;z-index:21;display:none;
+        #wm-d{position:fixed;pointer-events:none;z-index:11;display:none;
               opacity:.018;color:#fff;font-size:1.1vw;font-weight:bold;
               font-family:monospace;user-select:none;transition:top 2s ease,left 2s ease}
-        /* Forensic badge */
-        #vf-forensic-badge{position:fixed;top:8px;right:8px;z-index:22;
-              font-family:monospace;font-size:9px;color:rgba(0,255,136,.4);
-              pointer-events:none;user-select:none;display:none}
         @keyframes spin{to{transform:rotate(360deg)}}
     </style>
 </head>
@@ -769,24 +727,9 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
         <button id="btn">INITIALIZE DECRYPTION</button>
         <p id="dbg"></p>
     </div>
-    <!-- Hidden video element (decode source only) -->
-    <video id="player" controls controlsList="nodownload" playsinline muted disableRemotePlayback></video>
-    <!-- Canvas-based player with forensic watermark pipeline -->
-    <div id="vf-wrap">
-        <canvas id="vf-canvas"></canvas>
-        <div id="vf-big-play">▶</div>
-        <div id="vf-controls">
-            <button class="vf-btn" id="vf-pp">▶</button>
-            <input type="range" id="vf-seek" min="0" max="1000" value="0">
-            <span id="vf-time">0:00 / 0:00</span>
-            <button class="vf-btn" id="vf-mute">🔊</button>
-            <input type="range" id="vf-vol" min="0" max="100" value="80">
-            <button class="vf-btn" id="vf-fs">⛶</button>
-        </div>
-    </div>
+    <video id="player" controls controlsList="nodownload" playsinline disableRemotePlayback></video>
     <div id="wm-s"></div>
     <div id="wm-d"></div>
-    <div id="vf-forensic-badge"></div>
 
 <script>
 // ── Asset constants (non-sensitive — brick is encrypted, keys blob is encrypted) ──
@@ -917,260 +860,19 @@ function appendBuffer(sb, chunk) {
     });
 }
 
-// ── Visible Overlay Watermark ─────────────────────────────────────────────────
-var VIEWER_IP = 'unknown';
+// ── Watermark ─────────────────────────────────────────────────────────────────
 async function initWatermarks() {
-    try { VIEWER_IP = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
-    var info = VIEWER_IP + ' | ' + window.location.href + ' | ' + new Date().toISOString().slice(0,19);
+    var ip = 'unknown';
+    try { ip = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
+    var info = ip + ' | ' + window.location.href + ' | ' + new Date().toISOString().slice(0,19);
     var wms = document.getElementById('wm-s');
-    wms.textContent = info + '\\n' + info + '\\n' + info;
+    wms.textContent = info + '\\\\n' + info + '\\\\n' + info;
     wms.style.display = 'flex';
     var wmd = document.getElementById('wm-d');
-    wmd.textContent = (typeof VIEWER_IP !== 'undefined' ? VIEWER_IP : ip) + '\\n' + window.location.hostname;
+    wmd.textContent = ip + '\\\\n' + window.location.hostname;
     wmd.style.display = 'block';
     function mv() { wmd.style.left = (5+Math.random()*75)+'vw'; wmd.style.top = (5+Math.random()*85)+'vh'; }
     mv(); setInterval(mv, 30000);
-}
-
-// ── Forensic Watermark Engine ─────────────────────────────────────────────────
-// Embeds an invisible per-session fingerprint into canvas-rendered video frames.
-// The fingerprint survives screen recording, screenshots, and re-encoding.
-var FORENSIC_FP = null;       // 64-bit fingerprint as hex string
-var FORENSIC_MARKS = null;    // Array of {x, y, bit} mark positions
-var FORENSIC_OVERLAY = null;  // Cached off-screen canvas for GPU-accelerated marks
-var FORENSIC_CANVAS = null;
-var FORENSIC_CTX = null;
-
-// Generate forensic fingerprint from session info using SHA-256
-async function generateForensicFingerprint() {
-    var startTime = new Date().toISOString();
-    var raw = (SESSION_ID || 'no-session') + '|' + VIEWER_IP + '|' + ASSET_ID + '|' + startTime;
-    var hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-    var bytes = new Uint8Array(hash);
-    // Take first 8 bytes = 64 bits for the fingerprint
-    FORENSIC_FP = Array.from(bytes.slice(0, 8)).map(function(b) {
-        return b.toString(16).padStart(2, '0');
-    }).join('');
-    console.log('[Forensic] Fingerprint generated: ' + FORENSIC_FP.slice(0,8) + '...');
-    return FORENSIC_FP;
-}
-
-// Derive 64 mark positions from the fingerprint, distributed across the frame
-function deriveForensicMarks(fp, w, h) {
-    var marks = [];
-    // Use fingerprint bytes to seed deterministic positions
-    var fpBytes = hexToBytes(fp);
-    // 64 bits = 8 bytes, each bit becomes one mark
-    for (var byteIdx = 0; byteIdx < 8; byteIdx++) {
-        for (var bitIdx = 0; bitIdx < 8; bitIdx++) {
-            var bit = (fpBytes[byteIdx] >> (7 - bitIdx)) & 1;
-            var markIdx = byteIdx * 8 + bitIdx;
-            // Distribute marks in an 8x8 grid with jitter
-            var gridX = markIdx % 8;
-            var gridY = Math.floor(markIdx / 8);
-            // Position within cell (with margin from edges)
-            var cellW = Math.floor(w / 10);
-            var cellH = Math.floor(h / 10);
-            var baseX = cellW + gridX * cellW;
-            var baseY = cellH + gridY * cellH;
-            // Deterministic jitter based on fingerprint
-            var jitterX = (fpBytes[(markIdx + 3) % 8] % (cellW / 3)) - (cellW / 6);
-            var jitterY = (fpBytes[(markIdx + 5) % 8] % (cellH / 3)) - (cellH / 6);
-            marks.push({
-                x: Math.max(2, Math.min(w - 4, Math.round(baseX + jitterX))),
-                y: Math.max(2, Math.min(h - 4, Math.round(baseY + jitterY))),
-                bit: bit
-            });
-        }
-    }
-    FORENSIC_MARKS = marks;
-
-    // Cache the marks onto an off-screen canvas for GPU-accelerated blending
-    // This entirely eliminates the massive CPU overhead of per-frame pixel manipulation
-    if (!FORENSIC_OVERLAY) {
-        FORENSIC_OVERLAY = document.createElement('canvas');
-    }
-    FORENSIC_OVERLAY.width = w;
-    FORENSIC_OVERLAY.height = h;
-    var oCtx = FORENSIC_OVERLAY.getContext('2d', { willReadFrequently: false });
-    oCtx.clearRect(0, 0, w, h);
-    for (var i = 0; i < marks.length; i++) {
-        var m = marks[i];
-        // 1.5% opacity white/black for invisible watermark
-        oCtx.fillStyle = m.bit === 1 ? 'rgba(255,255,255,0.015)' : 'rgba(0,0,0,0.015)';
-        oCtx.fillRect(m.x, m.y, 2, 2);
-    }
-
-    return marks;
-}
-
-// Composite forensic marks onto canvas pixel data (called every frame)
-function applyForensicMarks(ctx, w, h) {
-    if (FORENSIC_OVERLAY) {
-        // GPU-accelerated compositing instead of manual CPU pixel iteration
-        ctx.drawImage(FORENSIC_OVERLAY, 0, 0, w, h);
-    }
-}
-
-// Report forensic fingerprint to the server alongside session
-async function reportForensicFingerprint() {
-    if (!SESSION_ID || !FORENSIC_FP) return;
-    try {
-        await fetch(VAULT_URL + '/api/checkpoint', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                assetID: ASSET_ID,
-                sessionID: SESSION_ID,
-                forensicFingerprint: FORENSIC_FP
-            })
-        });
-    } catch(e) { console.warn('[Forensic] Report failed:', e); }
-}
-
-// ── Canvas Rendering Pipeline ─────────────────────────────────────────────────
-// Draws decoded video frames to canvas + applies forensic marks each frame
-var canvasRafId = null;
-var lastDrawnTime = -1;
-
-function initCanvasPlayer(videoEl) {
-    var wrap   = document.getElementById('vf-wrap');
-    var canvas = document.getElementById('vf-canvas');
-    var ctx    = canvas.getContext('2d', { willReadFrequently: true });
-    var ppBtn  = document.getElementById('vf-pp');
-    var seekBar = document.getElementById('vf-seek');
-    var timeEl  = document.getElementById('vf-time');
-    var muteBtn = document.getElementById('vf-mute');
-    var volBar  = document.getElementById('vf-vol');
-    var fsBtn   = document.getElementById('vf-fs');
-    var bigPlay = document.getElementById('vf-big-play');
-
-    // Unmute video (canvas handles display, video handles decode + audio)
-    videoEl.muted = false;
-    videoEl.volume = 0.8;
-
-    // Size canvas to video dimensions
-    function resizeCanvas() {
-        if (videoEl.videoWidth && videoEl.videoHeight) {
-            canvas.width = videoEl.videoWidth;
-            canvas.height = videoEl.videoHeight;
-            // Re-derive forensic marks for new dimensions
-            if (FORENSIC_FP) {
-                deriveForensicMarks(FORENSIC_FP, canvas.width, canvas.height);
-            }
-        }
-    }
-    videoEl.addEventListener('loadedmetadata', resizeCanvas);
-    videoEl.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-
-    // Format time mm:ss
-    function fmt(s) {
-        if (isNaN(s) || !isFinite(s)) return '0:00';
-        var m = Math.floor(s / 60);
-        var sec = Math.floor(s % 60);
-        return m + ':' + (sec < 10 ? '0' : '') + sec;
-    }
-
-    // Render loop — draw video frame + forensic marks
-    function renderFrame() {
-        canvasRafId = requestAnimationFrame(renderFrame);
-        if (videoEl.readyState < 2) return; // not enough data
-        // Only redraw if video time changed (saves CPU when paused)
-        if (videoEl.currentTime === lastDrawnTime && videoEl.paused) return;
-        lastDrawnTime = videoEl.currentTime;
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        // Apply invisible forensic marks
-        applyForensicMarks(ctx, canvas.width, canvas.height);
-    }
-
-    // Start render loop
-    canvasRafId = requestAnimationFrame(renderFrame);
-
-    // ── Custom controls ──
-    // Play / Pause
-    function togglePlay() {
-        if (videoEl.paused) {
-            videoEl.play().catch(function(){});
-        } else {
-            videoEl.pause();
-        }
-    }
-    ppBtn.addEventListener('click', togglePlay);
-    canvas.addEventListener('click', togglePlay);
-    bigPlay.addEventListener('click', function() {
-        videoEl.play().catch(function(){});
-    });
-
-    videoEl.addEventListener('play', function() {
-        ppBtn.textContent = '⏸';
-        bigPlay.style.display = 'none';
-    });
-    videoEl.addEventListener('pause', function() {
-        ppBtn.textContent = '▶';
-        bigPlay.style.display = 'block';
-    });
-
-    // Seek bar
-    var seeking = false;
-    seekBar.addEventListener('input', function() {
-        seeking = true;
-        var pct = this.value / 1000;
-        if (videoEl.duration && isFinite(videoEl.duration)) {
-            videoEl.currentTime = pct * videoEl.duration;
-        }
-    });
-    seekBar.addEventListener('change', function() { seeking = false; });
-
-    videoEl.addEventListener('timeupdate', function() {
-        if (!seeking && videoEl.duration && isFinite(videoEl.duration)) {
-            seekBar.value = (videoEl.currentTime / videoEl.duration) * 1000;
-        }
-        timeEl.textContent = fmt(videoEl.currentTime) + ' / ' + fmt(videoEl.duration);
-    });
-
-    // Volume
-    volBar.addEventListener('input', function() {
-        videoEl.volume = this.value / 100;
-        videoEl.muted = (this.value === '0');
-        muteBtn.textContent = videoEl.muted ? '🔇' : '🔊';
-    });
-    muteBtn.addEventListener('click', function() {
-        videoEl.muted = !videoEl.muted;
-        this.textContent = videoEl.muted ? '🔇' : '🔊';
-        if (!videoEl.muted) volBar.value = videoEl.volume * 100;
-    });
-
-    // Fullscreen
-    fsBtn.addEventListener('click', function() {
-        if (document.fullscreenElement) {
-            document.exitFullscreen();
-        } else {
-            wrap.requestFullscreen().catch(function(){});
-        }
-    });
-
-    // Prevent right-click on canvas
-    canvas.addEventListener('contextmenu', function(e) { e.preventDefault(); });
-
-    // Show controls briefly on touch
-    var controlsTimeout;
-    wrap.addEventListener('touchstart', function() {
-        var ctrl = document.getElementById('vf-controls');
-        ctrl.classList.add('show');
-        clearTimeout(controlsTimeout);
-        controlsTimeout = setTimeout(function() { ctrl.classList.remove('show'); }, 3000);
-    });
-
-    // Keyboard shortcuts
-    document.addEventListener('keydown', function(e) {
-        if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-        if (e.code === 'ArrowLeft')  videoEl.currentTime = Math.max(0, videoEl.currentTime - 5);
-        if (e.code === 'ArrowRight') videoEl.currentTime = Math.min(videoEl.duration || 0, videoEl.currentTime + 5);
-        if (e.code === 'KeyM') { videoEl.muted = !videoEl.muted; muteBtn.textContent = videoEl.muted ? '🔇' : '🔊'; }
-        if (e.code === 'KeyF') fsBtn.click();
-    });
-
-    return { canvas: canvas, ctx: ctx };
 }
 
 // ── Session tracking ──────────────────────────────────────────────────────────
@@ -1182,13 +884,6 @@ async function startSession() {
             body: JSON.stringify({ assetID: ASSET_ID, viewerURL: window.location.href })
         });
         SESSION_ID = (await r.json()).sessionID;
-        // Generate and report forensic fingerprint once we have a session
-        if (SESSION_ID) {
-            await generateForensicFingerprint();
-            await reportForensicFingerprint();
-            var badge = document.getElementById('vf-forensic-badge');
-            if (badge) { badge.textContent = '🔬 FW:' + FORENSIC_FP.slice(0,8); badge.style.display = 'block'; }
-        }
     } catch(e) {}
 }
 async function pingSession(cp) {
@@ -1261,23 +956,6 @@ document.getElementById('btn').addEventListener('click', async function() {
             console.log('[Player] Using MediaSource');
         }
 
-        // ── iOS / Safari without MediaSource ────────────────────────────────
-        if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(MIME_TYPE)) {
-            step(3, 'iOS detected — decrypting video segment by segment...');
-            var totalDecSize = 0;
-            var decSegs = [];
-            for (var si = 0; si < tempKeys.length; si++) {
-                var encSeg = getEncryptedSegment(si);
-                var dec = await decryptSegment(encSeg, tempKeys[si]);
-                decSegs.push(dec);
-                totalDecSize += dec.length;
-            }
-            var full = new Uint8Array(brainBytes.length + totalDecSize);
-            full.set(brainBytes, 0);
-            var pos = brainBytes.length;
-            for (var i = 0; i < decSegs.length; i++) { full.set(decSegs[i], pos); pos += decSegs[i].length; }
-        }
-
         // ── Legacy fallback: Blob URL (pre-MMS, pre-MSE browsers) ────────────
         if (!MSC) {
             step(3, 'Legacy mode — fetching and decrypting all segments...');
@@ -1293,13 +971,9 @@ document.getElementById('btn').addEventListener('click', async function() {
             var blobUrl = URL.createObjectURL(new Blob(blobParts, { type: 'video/mp4' }));
             blobParts = null; // Release for GC
             document.getElementById('lock').style.display = 'none';
-            document.getElementById('vf-wrap').style.display = 'block';
+            player.style.display = 'block';
             player.src = blobUrl;
-            // Init canvas player (forensic watermark pipeline)
-            initCanvasPlayer(player);
-            player.play().catch(function() {
-                document.getElementById('vf-big-play').style.display = 'block';
-            });
+            player.play().catch(function() { document.getElementById('dbg').textContent = 'Tap video to play'; });
             await startSession();
             setInterval(function() { if (!player.paused) pingSession(Math.floor(player.currentTime)); }, 15000);
             initWatermarks();
@@ -1332,13 +1006,10 @@ document.getElementById('btn').addEventListener('click', async function() {
         await appendBuffer(sb, initBuf);
         console.log('Brain + segment 0 appended OK');
 
-        // Show canvas player — forensic watermark pipeline active
+        // Show player immediately — don't wait for full decode
         document.getElementById('lock').style.display = 'none';
-        document.getElementById('vf-wrap').style.display = 'block';
-        initCanvasPlayer(player);
-        player.play().catch(function() {
-            document.getElementById('vf-big-play').style.display = 'block';
-        });
+        player.style.display = 'block';
+        player.play().catch(function() { document.getElementById('dbg').textContent = 'Click video to play'; });
         await startSession();
         setInterval(function() { if (!player.paused) pingSession(Math.floor(player.currentTime)); }, 15000);
         startKillPoll(player);

@@ -45,6 +45,7 @@
 - **Encryption**: WebCrypto API (AES-CTR, AES-GCM, RSA-OAEP, HMAC-SHA256)
 - **Video Processing**: FFmpeg.wasm (v0.12) running in browser threads
 - **Storage**: OPFS (Origin Private File System) for local chunk storage
+- **Emails**: Resend for security alerts
 
 ---
 

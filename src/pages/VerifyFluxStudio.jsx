@@ -307,7 +307,7 @@ export default function VerifyFluxStudio() {
           </div>
           {/* Crypto stats */}
           <div className="ev-crypto-grid">
-            {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['Forensic', 'Watermark']].map(([v, l]) => (
+            {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['SW 206', 'Safari']].map(([v, l]) => (
               <div key={v} className="ev-crypto-card">
                 <div className="ev-crypto-val">{v}</div>
                 <div className="ev-crypto-lbl">{l}</div>
@@ -410,7 +410,7 @@ export default function VerifyFluxStudio() {
             </div>
           </div>
           <div className="ev-result-desc">
-Your protected video is ready as a <strong>single HTML file</strong> with <strong>forensic watermarking active</strong>. Every viewer gets a unique invisible fingerprint baked into their video frames — traceable if leaked. Alternatively, if you choose the <strong>two-file package</strong>, upload both to the <strong>same folder</strong> on any static host (S3, Cloudflare, Netlify, Vercel, GitHub Pages).
+            Your protected video is ready as <strong>two files</strong>. Upload both to the <strong>same folder</strong> on any static host (S3, Cloudflare, Netlify, Vercel, GitHub Pages).
           </div>
 
           {/* File manifest */}

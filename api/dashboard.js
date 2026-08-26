@@ -52,7 +52,7 @@ export default async function handler(req, res) {
 
         const { data: sessions, error: sessionErr } = await supabase
             .from('sessions')
-            .select('id, asset_id, viewer_ip, checkpoint, last_seen, viewer_url, forensic_fingerprint')
+            .select('id, asset_id, viewer_ip, checkpoint, last_seen, viewer_url')
             .in('asset_id', assetIDs)
             .order('last_seen', { ascending: false });
 
@@ -70,8 +70,7 @@ export default async function handler(req, res) {
                 viewer_ip:   s.viewer_ip,
                 checkpoint:  s.checkpoint,
                 last_seen:   s.last_seen,
-                viewer_url:  s.viewer_url,
-                forensic_fingerprint: s.forensic_fingerprint
+                viewer_url:  s.viewer_url
             });
         }
 

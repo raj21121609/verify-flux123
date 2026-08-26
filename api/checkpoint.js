@@ -17,7 +17,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST')   return res.status(405).end();
 
     try {
-        const { assetID, sessionID, checkpoint, viewerURL, forensicFingerprint } = req.body || {};
+        const { assetID, sessionID, checkpoint, viewerURL } = req.body || {};
 
         if (!assetID) return res.status(400).json({ error: 'Missing assetID' });
 
@@ -26,17 +26,12 @@ export default async function handler(req, res) {
 
         if (sessionID) {
             // Heartbeat ping — update existing session
-            const updateData = {
-                checkpoint: Math.max(0, parseInt(checkpoint) || 0),
-                last_seen:  new Date().toISOString()
-            };
-            // Update forensic fingerprint if provided (reported once after session start)
-            if (forensicFingerprint) {
-                updateData.forensic_fingerprint = forensicFingerprint;
-            }
             const { error } = await supabase
                 .from('sessions')
-                .update(updateData)
+                .update({
+                    checkpoint: Math.max(0, parseInt(checkpoint) || 0),
+                    last_seen:  new Date().toISOString()
+                })
                 .eq('id', sessionID);
 
             if (error) console.error('Session update error:', error);

@@ -469,13 +469,6 @@ export default function Landing() {
                 When your audience watches a video, it plays inside a protected browser viewer that stops direct file downloads and unauthorized copying.
               </p>
             </div>
-            <div className="privacy-card">
-              <span className="privacy-icon">🔬</span>
-              <h3 className="privacy-card-title">Forensic Watermarking</h3>
-              <p className="privacy-card-desc">
-                Every viewer gets a unique invisible fingerprint embedded into their video frames. If someone screen-records and leaks your content, you can trace it back to exactly who did it.
-              </p>
-            </div>
           </div>
         </div>
       </section>
