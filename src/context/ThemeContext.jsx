@@ -9,17 +9,16 @@ export const useTheme = () => {
 };
 
 export const ThemeProvider = ({ children }) => {
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('verify-flux-theme') || localStorage.getItem('evzones-theme');
-    return saved === 'light' ? 'light' : 'dark';
-  });
+  const theme = 'light';
 
   useEffect(() => {
-    localStorage.setItem('verify-flux-theme', theme);
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    localStorage.removeItem('verify-flux-theme');
+    localStorage.removeItem('evzones-theme');
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', 'light');
+  }, []);
 
-  const toggleTheme = () => setTheme(prev => (prev === 'light' ? 'dark' : 'light'));
+  const toggleTheme = () => {};
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
