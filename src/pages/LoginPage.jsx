@@ -18,7 +18,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const from = location.state?.from?.pathname || '/app';
+  const from = location.state?.from?.pathname || '/app/studio';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -64,10 +64,10 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await signIn('alex.chen@verifyflux.io', 'DemoSecurity2026!');
-      navigate('/app', { replace: true });
+      navigate('/app/studio', { replace: true });
     } catch {
       // Fallback
-      navigate('/app', { replace: true });
+      navigate('/app/studio', { replace: true });
     } finally {
       setLoading(false);
     }

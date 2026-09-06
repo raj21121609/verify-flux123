@@ -156,17 +156,17 @@ export default function VerifyFluxStudio() {
     setError('');
     setResult(null);
     startConsoleIntercept();
-    addTerminalLog('$ verify-flux-cli --protect "' + file.name + '"', 'command');
-    addTerminalLog('Initializing Verify Flux protection engine...', 'system');
+    addTerminalLog('Protecting: ' + file.name, 'command');
+    addTerminalLog('Securing video with encryption...', 'system');
     setBusy(true);
 
     try {
-      setProgress({ pct: 0, label: 'Initializing…' });
-      addTerminalLog('Loading FFmpeg WASM runtime...', 'system');
+      setProgress({ pct: 0, label: 'Starting…' });
+      addTerminalLog('Encrypting video content on your device...', 'system');
       const data = await processVerifyFluxVideo(file, onProgress);
-      addTerminalLog('Video processing complete — ' + data.segmentCount + ' segments created', 'success');
-      setProgress({ pct: 90, label: 'Uploading to vault…' });
-      addTerminalLog('Uploading initialization segment to vault...', 'system');
+      addTerminalLog('Video encryption complete.', 'success');
+      setProgress({ pct: 90, label: 'Saving security rules…' });
+      addTerminalLog('Applying domain restrictions to vault...', 'system');
 
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
         method: 'POST',
@@ -192,10 +192,10 @@ export default function VerifyFluxStudio() {
 
       const { assetID, ingestToken } = await saveRes.json();
       if (!assetID || !ingestToken) throw new Error('Vault returned incomplete response');
-      addTerminalLog('Vault assigned asset ID: ' + assetID.slice(0, 8) + '...', 'success');
+      addTerminalLog('Security configuration saved.', 'success');
 
-      setProgress({ pct: 95, label: 'Building smart asset…' });
-      addTerminalLog('Building 2-file protected asset...', 'system');
+      setProgress({ pct: 95, label: 'Creating protected video files…' });
+      addTerminalLog('Generating embed player and encrypted files...', 'system');
       const { htmlHandle, binHandle, htmlFileName, binFileName } = await generateSmartAsset(data, assetID, VAULT_URL, ingestToken);
 
       // Get file sizes for display
@@ -210,8 +210,8 @@ export default function VerifyFluxStudio() {
       });
       setPhase('ready');
       setProgress({ pct: 100, label: 'Complete' });
-      addTerminalLog('Asset compiled → ' + htmlFileName + ' + ' + binFileName, 'success');
-      addTerminalLog('Ready for download. Protection active. ✓', 'success');
+      addTerminalLog('Files ready: ' + htmlFileName + ' + ' + binFileName, 'success');
+      addTerminalLog('Protection is active! Download your files below. ✓', 'success');
       stopConsoleIntercept();
 
       setHistory(prev => [{
@@ -240,11 +240,11 @@ export default function VerifyFluxStudio() {
         <div className="ev-studio-breadcrumb">
           <span>Verify Flux</span>
           <span>/</span>
-          <span>Studio v4.1</span>
+          <span>Studio</span>
         </div>
-        <h1 className="ev-studio-title">Protect Media Assets</h1>
+        <h1 className="ev-studio-title">Protect Your Video</h1>
         <p className="ev-studio-subtitle">
-          Transform your raw video into a secure, self‑defending smart HTML asset. All video compression, encryption, and partitioning happens client‑side.
+          Upload your video to encrypt it and control where it's allowed to play. Nobody can download, steal, or re-host your original file.
         </p>
       </div>
 
@@ -252,7 +252,7 @@ export default function VerifyFluxStudio() {
       <div className="ev-studio-grid">
         {/* Step 1 — Upload */}
         <Panel className="ev-step-panel">
-          <h3 className="ev-step-title">01 / Select Media</h3>
+          <h3 className="ev-step-title">01 / Select Video</h3>
           <div
             onClick={() => !busy && document.getElementById('fi-studio').click()}
             className={`ev-dropzone ${file ? 'has-file' : ''} ${busy ? 'disabled' : ''}`}
@@ -266,7 +266,7 @@ export default function VerifyFluxStudio() {
             ) : (
               <>
                 <div className="ev-dropzone-text">Click to select video</div>
-                <div className="ev-dropzone-sub">Supports MP4 · MOV · MKV — up to 10GB+</div>
+                <div className="ev-dropzone-sub">Select the video you want to protect from piracy</div>
               </>
             )}
           </div>
@@ -286,39 +286,30 @@ export default function VerifyFluxStudio() {
 
         {/* Step 2 — Configure */}
         <Panel className="ev-step-panel">
-          <h3 className="ev-step-title">02 / Domain Restriction</h3>
+          <h3 className="ev-step-title">02 / Allowed Websites</h3>
           <div className="ev-form-group">
             <label className="ev-input-label">Allowed Domains</label>
             <input
               type="text"
-              placeholder="example.com, player.site"
+              placeholder="yourwebsite.com, members.yoursite.com"
               value={whitelist}
               disabled={busy}
               onChange={(e) => setWhitelist(e.target.value)}
               className="ev-studio-input"
             />
             <p className="ev-input-desc">
-              Comma‑separated domains. Access attempts from unauthorized hosts will fail and trigger email alerts.
+              Enter the websites where your video is allowed to play. Playback will be completely blocked everywhere else.
             </p>
           </div>
-          <div className="ev-form-group">
-            <label className="ev-input-label">Owner Clearance</label>
+          <div className="ev-form-group" style={{ marginBottom: '4px' }}>
+            <label className="ev-input-label">Your Account</label>
             <div className="ev-owner-badge">{email}</div>
-          </div>
-          {/* Crypto stats */}
-          <div className="ev-crypto-grid">
-            {[['AES-256', 'Cipher'], ['RSA-2048', 'Handshake'], ['OPFS', 'Storage'], ['SW 206', 'Safari']].map(([v, l]) => (
-              <div key={v} className="ev-crypto-card">
-                <div className="ev-crypto-val">{v}</div>
-                <div className="ev-crypto-lbl">{l}</div>
-              </div>
-            ))}
           </div>
         </Panel>
 
         {/* Step 3 — Terminal Logs */}
         <Panel className="ev-step-panel" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <h3 className="ev-step-title">03 / Processing Logs</h3>
+          <h3 className="ev-step-title">03 / Protection Activity</h3>
           <div className="ev-terminal">
             <div className="ev-terminal-header">
               <div className="ev-terminal-dots">
@@ -326,13 +317,13 @@ export default function VerifyFluxStudio() {
                 <span className="ev-dot yellow" />
                 <span className="ev-dot green" />
               </div>
-              <span className="ev-terminal-title">verify-flux-studio</span>
+              <span className="ev-terminal-title">Activity Status</span>
             </div>
             <div className="ev-terminal-body" ref={terminalRef}>
               {terminalLogs.length === 0 && phase === 'idle' && (
                 <div className="ev-terminal-line system">
-                  <span className="ev-terminal-prompt">$</span>
-                  <span className="ev-terminal-text">Waiting for input...</span>
+                  <span className="ev-terminal-prompt">•</span>
+                  <span className="ev-terminal-text">Ready. Select a video to begin protection.</span>
                 </div>
               )}
               {terminalLogs.map((log, i) => (
@@ -359,26 +350,26 @@ export default function VerifyFluxStudio() {
       <Panel className="ev-execute-panel">
         <div className="ev-flow-visualization">
           <div className="ev-flow-step">
-            <span className="ev-flow-icon">🧠</span>
+            <span className="ev-flow-icon">🔒</span>
             <div>
-              <div className="ev-flow-title">BRAIN</div>
-              <div className="ev-flow-desc">Init segment → vault</div>
+              <div className="ev-flow-title">1. Encrypt Video</div>
+              <div className="ev-flow-desc">Locks original file</div>
+            </div>
+          </div>
+          <div className="ev-flow-arrow">→</div>
+          <div className="ev-flow-step">
+            <span className="ev-flow-icon">🌐</span>
+            <div>
+              <div className="ev-flow-title">2. Whitelist Domains</div>
+              <div className="ev-flow-desc">Limits where it plays</div>
             </div>
           </div>
           <div className="ev-flow-arrow">→</div>
           <div className="ev-flow-step">
             <span className="ev-flow-icon">📦</span>
             <div>
-              <div className="ev-flow-title">BRICK</div>
-              <div className="ev-flow-desc">Encrypted body</div>
-            </div>
-          </div>
-          <div className="ev-flow-arrow">→</div>
-          <div className="ev-flow-step">
-            <span className="ev-flow-icon">📄</span>
-            <div>
-              <div className="ev-flow-title">HTML + BIN</div>
-              <div className="ev-flow-desc">2 files, same folder</div>
+              <div className="ev-flow-title">3. Ready to Embed</div>
+              <div className="ev-flow-desc">Safe from downloads</div>
             </div>
           </div>
         </div>
@@ -387,12 +378,12 @@ export default function VerifyFluxStudio() {
           disabled={busy || !file || phase === 'ready'}
           className="ev-execute-btn"
         >
-          {phase === 'processing' ? `⏳ ${progress.label || 'Processing…'}` :
-           phase === 'ready' ? '✓ Asset Ready — Download Below' :
-           '⚡ Generate Protected Asset'}
+          {phase === 'processing' ? `⏳ ${progress.label || 'Protecting video…'}` :
+           phase === 'ready' ? '✓ Video Protected — Download Below' :
+           '⚡ Protect My Video'}
         </button>
         <p className="ev-execute-note">
-          FFmpeg runs in‑browser · No video data leaves your device
+          🔒 Private & Secure · Your video never leaves your device
         </p>
       </Panel>
 
@@ -405,12 +396,12 @@ export default function VerifyFluxStudio() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
             </div>
             <div>
-              <div className="ev-result-title">Asset Secured Successfully</div>
-              <code className="ev-result-id">ID: {result.assetID}</code>
+              <div className="ev-result-title">Video Protected Successfully!</div>
+              <code className="ev-result-id">Video ID: {result.assetID}</code>
             </div>
           </div>
           <div className="ev-result-desc">
-            Your protected video is ready as <strong>two files</strong>. Upload both to the <strong>same folder</strong> on any static host (S3, Cloudflare, Netlify, Vercel, GitHub Pages).
+            Your protected video is ready as <strong>two files</strong>. Upload both to the <strong>same folder</strong> on your website or hosting server.
           </div>
 
           {/* File manifest */}

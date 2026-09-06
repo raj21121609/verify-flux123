@@ -293,7 +293,7 @@ export default function PricingPage() {
               Starter (Free)
             </h3>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px', minHeight: '38px' }}>
-              Ideal for testing out local cryptographic segmentation on your first video.
+              Ideal for testing video protection on your first video.
             </p>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', marginBottom: '24px' }}>
@@ -306,19 +306,19 @@ export default function PricingPage() {
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Protect exactly <strong>1 master video</strong></span>
+                <span>Protect <strong>1 video</strong></span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Domain whitelisting</span>
+                <span>Domain whitelisting (control allowed sites)</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Heartbeat session telemetry</span>
+                <span>Real-time viewer tracking</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Standard AES-CTR encryption</span>
+                <span>Standard video encryption</span>
               </li>
             </ul>
           </div>
@@ -374,7 +374,7 @@ export default function PricingPage() {
               Pro Creator
             </h3>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px', minHeight: '38px' }}>
-              For professional creators, video academies, and teams needing unlimited master protection.
+              For creators, course instructors, and teams needing to protect their full video library.
             </p>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', marginBottom: '24px' }}>
@@ -389,23 +389,23 @@ export default function PricingPage() {
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)', fontWeight: 600 }}>
                 <span style={{ color: 'var(--accent)' }}>✓</span>
-                <span>Unlimited video encryptions</span>
+                <span>Unlimited protected videos</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--accent)' }}>✓</span>
-                <span>Dynamic forensics watermarking</span>
+                <span>Dynamic viewer watermark (shows viewer email/ID)</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--accent)' }}>✓</span>
-                <span>Real-time Live Geo-Tracking SVG Map</span>
+                <span>Live viewer world map</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--accent)' }}>✓</span>
-                <span>Sub-5-second global remote kill switch</span>
+                <span>Instant remote block switch (stop playback anywhere)</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--accent)' }}>✓</span>
-                <span>Priority Vault Transport Key handshakes</span>
+                <span>Fastest secure video playback</span>
               </li>
             </ul>
           </div>
@@ -447,7 +447,7 @@ export default function PricingPage() {
               Enterprise
             </h3>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px', minHeight: '38px' }}>
-              Custom vault nodes, dedicated key derivation servers, and bespoke watermarking profiles.
+              Custom security infrastructure, dedicated servers, and custom watermarking for organizations.
             </p>
 
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', marginBottom: '24px' }}>
@@ -460,19 +460,19 @@ export default function PricingPage() {
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Dedicated vault host & SLA</span>
+                <span>Dedicated hosting & 99.9% uptime SLA</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Custom watermark algorithms</span>
+                <span>Custom watermark styling & positioning</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>Unlimited concurrent streams</span>
+                <span>Unlimited concurrent viewers</span>
               </li>
               <li style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: 'var(--text-primary)' }}>
                 <span style={{ color: 'var(--status-active)' }}>✓</span>
-                <span>24/7 dedicated security engineering team</span>
+                <span>24/7 dedicated support & engineering team</span>
               </li>
             </ul>
           </div>

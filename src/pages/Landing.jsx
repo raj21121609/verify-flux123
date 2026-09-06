@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import PixelGlowButton from '../components/ui/PixelGlowButton';
+import AuroraGlowButton from '../components/ui/AuroraGlowButton';
 
 export default function Landing() {
   const navigate = useNavigate();
@@ -225,27 +226,10 @@ export default function Landing() {
               Sign In
             </Link>
 
-            {/* Get Started Dark Pill Button */}
-            <Link to="/login" style={{ textDecoration: 'none' }}>
-              <button
-                style={{
-                  background: '#0B0D12',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  borderRadius: '8px',
-                  padding: '9px 18px',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  letterSpacing: '-0.01em',
-                  transition: 'opacity 0.15s ease',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
-                onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-              >
-                Get Started
-              </button>
-            </Link>
+            {/* Get Started Aurora Pill Button (Always Glowing) */}
+            <AuroraGlowButton to="/login" size="sm">
+              Get Started
+            </AuroraGlowButton>
           </div>
         </header>
       </div>

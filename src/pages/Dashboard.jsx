@@ -88,10 +88,10 @@ const DEMO_ASSETS = [
 ];
 
 const DEMO_SECURITY_EVENTS = [
-  { id: 'sec_1', type: 'BLOCKED_DOMAIN', message: 'Unauthorized playback attempt from pirate-leaks.xyz', asset: 'Advanced_System_Architecture_Masterclass.mp4', ip: '45.142.122.9', time: '4m ago', severity: 'warning' },
-  { id: 'sec_2', type: 'KILL_SIGNAL', message: 'Remote kill switch triggered by owner', asset: 'Product_Launch_Keynote_PreRelease_Cut.mp4', ip: 'Owner Action', time: '1h ago', severity: 'danger' },
-  { id: 'sec_3', type: 'EXPIRED_SESSION', message: 'Playback ticket expired after 60m threshold', asset: 'Executive_Q3_Strategic_Roadmap_Confidential.mp4', ip: '198.51.100.12', time: '2h ago', severity: 'neutral' },
-  { id: 'sec_4', type: 'WATERMARK_INSPECT', message: 'Forensic overlay verified on active session', asset: 'Advanced_System_Architecture_Masterclass.mp4', ip: '192.0.2.45', time: '3h ago', severity: 'active' },
+  { id: 'sec_1', type: 'BLOCKED_DOMAIN', message: 'Unauthorized playback attempt blocked from pirate-leaks.xyz', asset: 'Advanced_System_Architecture_Masterclass.mp4', ip: '45.142.122.9', time: '4m ago', severity: 'warning' },
+  { id: 'sec_2', type: 'KILL_SIGNAL', message: 'Video playback blocked by owner', asset: 'Product_Launch_Keynote_PreRelease_Cut.mp4', ip: 'Owner Action', time: '1h ago', severity: 'danger' },
+  { id: 'sec_3', type: 'EXPIRED_SESSION', message: 'Watch time limit reached (60 min)', asset: 'Executive_Q3_Strategic_Roadmap_Confidential.mp4', ip: '198.51.100.12', time: '2h ago', severity: 'neutral' },
+  { id: 'sec_4', type: 'WATERMARK_INSPECT', message: 'Viewer watermark verified on active stream', asset: 'Advanced_System_Architecture_Masterclass.mp4', ip: '192.0.2.45', time: '3h ago', severity: 'active' },
 ];
 
 export default function Dashboard({ view: propView }) {
@@ -126,8 +126,8 @@ export default function Dashboard({ view: propView }) {
 
   // Access Rules state
   const [accessRules, setAccessRules] = useState([
-    { id: 'rl_1', name: 'Strict Origin Isolation', audience: 'All Viewers', domain: 'academy.verifyflux.io', maxDuration: '60 min', watermark: true, status: 'Active' },
-    { id: 'rl_2', name: 'Internal Corporate VPN', audience: 'Employees', domain: '*.internal', maxDuration: 'Unlimited', watermark: true, status: 'Active' },
+    { id: 'rl_1', name: 'Website Embed Protection', audience: 'All Viewers', domain: 'academy.verifyflux.io', maxDuration: '60 min', watermark: true, status: 'Active' },
+    { id: 'rl_2', name: 'Internal Company Portal', audience: 'Employees', domain: '*.internal', maxDuration: 'Unlimited', watermark: true, status: 'Active' },
   ]);
 
   // Allowed Domains state
@@ -165,7 +165,7 @@ export default function Dashboard({ view: propView }) {
 
   // Handle remote kill switch
   const handleKill = async (assetID) => {
-    if (!confirm('Are you sure you want to trigger the remote kill switch? Playback will immediately terminate worldwide.')) return;
+    if (!confirm('Are you sure you want to block this video? Playback will immediately stop everywhere.')) return;
     try {
       await fetch(`${VAULT_URL}/api/kill`, {
         method: 'POST',
@@ -180,7 +180,7 @@ export default function Dashboard({ view: propView }) {
     if (selectedAsset?.id === assetID) {
       setSelectedAsset((prev) => (prev ? { ...prev, killed: true } : null));
     }
-    showToast('Asset killed. Global playback authorization revoked.');
+    showToast('Video blocked. Playback stopped everywhere.');
   };
 
   // Filter and sort assets
@@ -274,7 +274,7 @@ export default function Dashboard({ view: propView }) {
                 Good afternoon, {user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'Alex'}.
               </h1>
               <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-                Your DRM Vault is online. 42 segments verified in volatile memory across active playback instances.
+                Your videos are secure and playing only on your authorized domains.
               </p>
             </div>
 
@@ -302,10 +302,10 @@ export default function Dashboard({ view: propView }) {
             }}
           >
             {[
-              { label: 'Live Active Viewers', val: totalLiveViewers, sub: 'Streaming right now', dot: true, badge: 'REALTIME' },
-              { label: 'Protected Master Assets', val: activeAssetsCount, sub: `${killedAssetsCount} revoked globally`, badge: 'AES-CTR 128' },
-              { label: 'Blocked Piracy Attempts', val: '3,249', sub: 'Domain & scraper rejects', badge: '+12% this week' },
-              { label: 'Total Authorized Sessions', val: totalSessionsCount, sub: 'Across 14 countries', badge: '100% HEALTH' },
+              { label: 'Live Active Viewers', val: totalLiveViewers, sub: 'Watching right now', dot: true, badge: 'LIVE' },
+              { label: 'Protected Videos', val: activeAssetsCount, sub: `${killedAssetsCount} blocked from playback`, badge: 'ENCRYPTED' },
+              { label: 'Blocked Piracy Attempts', val: '3,249', sub: 'Unauthorized attempts stopped', badge: '+12% this week' },
+              { label: 'Total Authorized Views', val: totalSessionsCount, sub: 'Across 14 countries', badge: 'SECURE' },
             ].map((m, i) => (
               <div
                 key={i}
@@ -350,7 +350,7 @@ export default function Dashboard({ view: propView }) {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Recent Protected Assets
+                  Recent Protected Videos
                 </h3>
                 <Link to="/app/videos" style={{ fontSize: '13px', color: 'var(--accent)', textDecoration: 'none', fontWeight: 500 }}>
                   View all →
@@ -383,13 +383,13 @@ export default function Dashboard({ view: propView }) {
                           {asset.file_name}
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                          {asset.id} • {asset.segment_count || 0} segments
+                          {asset.id} • Protected
                         </div>
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
                         <Badge variant={asset.killed ? 'killed' : liveCount > 0 ? 'live' : 'active'} dot={liveCount > 0} size="sm">
-                          {asset.killed ? 'REVOKED' : liveCount > 0 ? `${liveCount} LIVE` : 'ACTIVE'}
+                          {asset.killed ? 'BLOCKED' : liveCount > 0 ? `${liveCount} LIVE` : 'ACTIVE'}
                         </Badge>
                         <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>→</span>
                       </div>
@@ -411,10 +411,10 @@ export default function Dashboard({ view: propView }) {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Security & Audit Activity
+                  Recent Security Activity
                 </h3>
                 <Link to="/app/security" style={{ fontSize: '13px', color: 'var(--accent)', textDecoration: 'none', fontWeight: 500 }}>
-                  Audit log →
+                  Security log →
                 </Link>
               </div>
 
@@ -463,7 +463,7 @@ export default function Dashboard({ view: propView }) {
                 Video Library
               </h1>
               <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                {filteredAssets.length} encrypted master videos ready for distribution.
+                {filteredAssets.length} protected videos ready to embed.
               </p>
             </div>
 
@@ -645,10 +645,10 @@ export default function Dashboard({ view: propView }) {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         <Badge variant={asset.killed ? 'killed' : liveCount > 0 ? 'live' : 'active'} dot={liveCount > 0}>
-                          {asset.killed ? 'REVOKED' : liveCount > 0 ? `${liveCount} LIVE VIEWERS` : 'AES-CTR PROTECTED'}
+                          {asset.killed ? 'BLOCKED' : liveCount > 0 ? `${liveCount} LIVE VIEWERS` : 'PROTECTED'}
                         </Badge>
                         <span style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'rgba(255,255,255,0.6)' }}>
-                          {asset.segment_count || 0} SEGMENTS
+                          {asset.duration ? fmt(asset.duration) : 'Protected'}
                         </span>
                       </div>
 
@@ -669,7 +669,7 @@ export default function Dashboard({ view: propView }) {
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '16px', display: 'flex', gap: '10px' }}>
                           <span>Created {ago(asset.created_at)}</span>
                           <span>•</span>
-                          <span>{(asset.sessions || []).length} sessions</span>
+                          <span>{(asset.sessions || []).length} views</span>
                         </div>
                       </div>
 
@@ -681,7 +681,7 @@ export default function Dashboard({ view: propView }) {
                           onClick={() => setSelectedAsset(asset)}
                           style={{ flex: 1 }}
                         >
-                          Inspect Security
+                          Manage Video
                         </Button>
                         <Button
                           variant="ghost"
@@ -698,9 +698,9 @@ export default function Dashboard({ view: propView }) {
                             variant="danger"
                             size="sm"
                             onClick={() => handleKill(asset.id)}
-                            title="Trigger remote kill switch"
+                            title="Block video from playing"
                           >
-                            Kill
+                            Block
                           </Button>
                         )}
                       </div>
@@ -713,9 +713,9 @@ export default function Dashboard({ view: propView }) {
             /* List View */
             <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', overflow: 'hidden' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1.5fr', padding: '12px 20px', background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border)', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                <span>ASSET / NAME</span>
+                <span>VIDEO NAME</span>
                 <span>STATUS</span>
-                <span>SESSIONS</span>
+                <span>VIEWS</span>
                 <span style={{ textAlign: 'right' }}>ACTIONS</span>
               </div>
               {filteredAssets.map((asset) => {
@@ -737,7 +737,7 @@ export default function Dashboard({ view: propView }) {
                     </div>
                     <div>
                       <Badge variant={asset.killed ? 'killed' : liveCount > 0 ? 'live' : 'active'} dot={liveCount > 0} size="sm">
-                        {asset.killed ? 'REVOKED' : liveCount > 0 ? `${liveCount} LIVE` : 'ACTIVE'}
+                        {asset.killed ? 'BLOCKED' : liveCount > 0 ? `${liveCount} LIVE` : 'ACTIVE'}
                       </Badge>
                     </div>
                     <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
@@ -745,11 +745,11 @@ export default function Dashboard({ view: propView }) {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                       <Button variant="secondary" size="sm" onClick={() => setSelectedAsset(asset)}>
-                        Inspect
+                        Manage
                       </Button>
                       {!asset.killed && (
                         <Button variant="danger" size="sm" onClick={() => handleKill(asset.id)}>
-                          Kill
+                          Block
                         </Button>
                       )}
                     </div>
@@ -766,10 +766,10 @@ export default function Dashboard({ view: propView }) {
         <div>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Access Rule Builder
+              Access Rules
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Define granular policies on who, where, when, and how your protected videos can be consumed.
+              Control who can watch your videos and which websites are allowed to play them.
             </p>
           </div>
 
@@ -777,7 +777,7 @@ export default function Dashboard({ view: propView }) {
             {/* Rules List */}
             <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', padding: '24px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '16px' }}>
-                Active Protection Policies
+                Active Rules
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {accessRules.map((rule) => (
@@ -795,9 +795,9 @@ export default function Dashboard({ view: propView }) {
                       <Badge variant="active" size="sm">ACTIVE</Badge>
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <div>Domain whitelist: <code>{rule.domain}</code></div>
-                      <div>Session timeout: {rule.maxDuration}</div>
-                      <div>Dynamic Forensics: {rule.watermark ? 'Enforced' : 'Disabled'}</div>
+                      <div>Allowed domain: <code>{rule.domain}</code></div>
+                      <div>Watch limit: {rule.maxDuration}</div>
+                      <div>Watermark: {rule.watermark ? 'Active' : 'Off'}</div>
                     </div>
                   </div>
                 ))}
@@ -807,7 +807,7 @@ export default function Dashboard({ view: propView }) {
             {/* Create Rule Form */}
             <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', padding: '24px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '16px' }}>
-                Create New Access Rule
+                Create New Rule
               </h3>
               <form
                 onSubmit={(e) => {
@@ -815,7 +815,7 @@ export default function Dashboard({ view: propView }) {
                   const target = e.target;
                   const newRule = {
                     id: `rl_${Date.now()}`,
-                    name: target.ruleName.value || 'Custom DRM Rule',
+                    name: target.ruleName.value || 'Custom Rule',
                     audience: target.audience.value,
                     domain: target.domain.value || '*',
                     maxDuration: target.duration.value || '60 min',
@@ -824,7 +824,7 @@ export default function Dashboard({ view: propView }) {
                   };
                   setAccessRules((prev) => [...prev, newRule]);
                   target.reset();
-                  showToast('New DRM access rule activated.');
+                  showToast('Access rule saved.');
                 }}
                 style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
               >
@@ -835,40 +835,40 @@ export default function Dashboard({ view: propView }) {
                   <input
                     name="ruleName"
                     required
-                    placeholder="e.g. Academy Tier 1 Streamers"
+                    placeholder="e.g. Members Area"
                     style={{ width: '100%', height: '38px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-secondary)', fontSize: '13px', color: 'var(--text-primary)' }}
                   />
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                    Authorized Audience
+                    Who Can Watch
                   </label>
                   <select
                     name="audience"
                     style={{ width: '100%', height: '38px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-secondary)', fontSize: '13px', color: 'var(--text-primary)' }}
                   >
-                    <option value="All Authenticated Viewers">All Authenticated Viewers</option>
-                    <option value="Paid Subscribers Only">Paid Subscribers Only</option>
-                    <option value="Internal Verified Employees">Internal Verified Employees</option>
+                    <option value="All Authenticated Viewers">All Logged-in Viewers</option>
+                    <option value="Paid Subscribers Only">Paid Members Only</option>
+                    <option value="Internal Verified Employees">Internal Team Only</option>
                   </select>
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                    Allowed Domain / Referrer
+                    Allowed Website / Domain
                   </label>
                   <input
                     name="domain"
                     required
-                    placeholder="academy.yourdomain.com"
+                    placeholder="members.yourwebsite.com"
                     style={{ width: '100%', height: '38px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-secondary)', fontSize: '13px', color: 'var(--text-primary)' }}
                   />
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                    Maximum Playback Session Duration
+                    Maximum Watch Time
                   </label>
                   <select
                     name="duration"
@@ -884,12 +884,12 @@ export default function Dashboard({ view: propView }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
                   <input type="checkbox" id="wm_check" name="watermark" defaultChecked />
                   <label htmlFor="wm_check" style={{ fontSize: '13px', color: 'var(--text-primary)' }}>
-                    Enforce dynamic forensics watermark on playback
+                    Show dynamic viewer watermark on video
                   </label>
                 </div>
 
                 <Button type="submit" variant="primary" size="md" style={{ marginTop: '12px' }}>
-                  Save and Deploy Rule
+                  Save Access Rule
                 </Button>
               </form>
             </div>
@@ -902,10 +902,10 @@ export default function Dashboard({ view: propView }) {
         <div style={{ maxWidth: '840px' }}>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Domain Whitelist Management
+              Allowed Domains
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Restrict playback strictly to authorized origins. Any playback attempt from an unlisted host is immediately rejected by the DRM vault.
+              Specify the websites allowed to play your videos. Any unauthorized website is automatically blocked.
             </p>
           </div>
 
@@ -962,10 +962,10 @@ export default function Dashboard({ view: propView }) {
         <div>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Live Viewer Radar & Heatmap
+              Live Viewers Map
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Real-time geographic distribution of decrypted playheads pinging heartbeat telemetry every 5 seconds.
+              Real-time map showing where your videos are currently being watched.
             </p>
           </div>
 
@@ -982,9 +982,9 @@ export default function Dashboard({ view: propView }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                Global Decryption Nodes ({totalLiveViewers} Active Streaming)
+                Active Viewers Worldwide ({totalLiveViewers} Watching Now)
               </span>
-              <Badge variant="live" dot>VAULT TELEMETRY ACTIVE</Badge>
+              <Badge variant="live" dot>LIVE TRACKING ACTIVE</Badge>
             </div>
 
             <div style={{ width: '100%', height: '360px', borderRadius: '12px', overflow: 'hidden', background: '#0D1117', position: 'relative' }}>
@@ -1017,19 +1017,19 @@ export default function Dashboard({ view: propView }) {
         <div>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Consumption & Threat Analytics
+              Video Analytics
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Comprehensive performance and protection metrics over the past 30 days.
+              Watch time, viewer activity, and protection metrics over the past 30 days.
             </p>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '28px' }}>
             {[
-              { label: 'Total Hours Protected', val: '4,892 hrs', sub: '99.4% retention completion' },
-              { label: 'Unique Verified Viewers', val: '1,420', sub: 'Zero credential leaks detected' },
-              { label: 'Bandwidth Egress Saved', val: '14.2 TB', sub: 'Via client-side WebAssembly' },
-              { label: 'Security Enforcement Rate', val: '100.0%', sub: 'Sub-5s remote kill SLA' },
+              { label: 'Total Watch Time', val: '4,892 hrs', sub: '99.4% completion rate' },
+              { label: 'Total Verified Viewers', val: '1,420', sub: 'Authorized viewers only' },
+              { label: 'Protected Bandwidth', val: '14.2 TB', sub: 'Encrypted & streamed securely' },
+              { label: 'Protection Success Rate', val: '100.0%', sub: 'Zero unauthorized streams' },
             ].map((s, i) => (
               <div key={i} style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border)', padding: '20px' }}>
                 <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px' }}>{s.label}</div>
@@ -1046,16 +1046,16 @@ export default function Dashboard({ view: propView }) {
         <div>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              DRM Security & Threat Console
+              Security Status
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Cryptographic parameter status, threat mitigation logs, and remote kill switch telemetry.
+              Overview of active encryption standards, security protocols, and playback protection.
             </p>
           </div>
 
           <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', padding: '24px', marginBottom: '24px' }}>
             <h3 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '16px' }}>
-              Vault Cryptography Specs
+              Active Encryption & Protection
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
               <div>
@@ -1071,8 +1071,8 @@ export default function Dashboard({ view: propView }) {
                 <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>RSA-OAEP 2048-bit</div>
               </div>
               <div>
-                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>MEMORY PURGE SLA</div>
-                <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--status-active)', marginTop: '2px' }}>&lt; 5000 ms</div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>INSTANT REMOTE BLOCK</div>
+                <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--status-active)', marginTop: '2px' }}>&lt; 5 seconds</div>
               </div>
             </div>
           </div>
@@ -1084,16 +1084,16 @@ export default function Dashboard({ view: propView }) {
         <div style={{ maxWidth: '840px' }}>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Developer API & SDK Credentials
+              Developer API
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Programmatically encrypt media assets and automate revocation signals.
+              API credentials to protect videos and manage playback access programmatically.
             </p>
           </div>
 
           <div style={{ background: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border)', padding: '24px', marginBottom: '20px' }}>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-              VAULT URL ENDPOINT
+              API / EMBED BASE URL
             </label>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
               <input readOnly value={VAULT_URL} style={{ flex: 1, height: '38px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-secondary)', fontFamily: 'var(--font-mono)', fontSize: '13px' }} />
@@ -1101,7 +1101,7 @@ export default function Dashboard({ view: propView }) {
             </div>
 
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-              PRODUCTION API SECRET KEY
+              API SECRET KEY
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input readOnly value="vf_sec_live_99a820b411ec5d820f1a90c" type="password" style={{ flex: 1, height: '38px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-secondary)', fontFamily: 'var(--font-mono)', fontSize: '13px' }} />
@@ -1116,10 +1116,10 @@ export default function Dashboard({ view: propView }) {
         <div style={{ maxWidth: '840px' }}>
           <div style={{ marginBottom: '28px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Workspace Settings & Billing
+              Settings & Billing
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Manage your encryption policies, alert contacts, and subscription tier.
+              Manage your account, preferences, and subscription tier.
             </p>
           </div>
 
@@ -1130,7 +1130,7 @@ export default function Dashboard({ view: propView }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', borderRadius: '12px', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}>
               <div>
                 <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>Pro Creator Plan</div>
-                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>Unlimited encrypted videos & sub-5s kill switch</div>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>Unlimited protected videos & instant playback blocking</div>
               </div>
               <Link to="/app/upgrade" style={{ textDecoration: 'none' }}>
                 <Button variant="secondary" size="sm">Manage Plan</Button>
@@ -1157,7 +1157,7 @@ export default function Dashboard({ view: propView }) {
                     size="sm"
                     onClick={() => handleKill(selectedAsset.id)}
                   >
-                    💀 Remote Kill Asset
+                    🚫 Block Playback
                   </Button>
                 )}
               </div>
@@ -1171,17 +1171,17 @@ export default function Dashboard({ view: propView }) {
             {/* Status & Telemetry Pill */}
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <Badge variant={selectedAsset.killed ? 'killed' : 'active'} size="md">
-                {selectedAsset.killed ? 'REVOKED' : 'ACTIVE ENCRYPTED STREAM'}
+                {selectedAsset.killed ? 'BLOCKED' : 'ACTIVE & PROTECTED'}
               </Badge>
               <Badge variant="neutral" size="md">
-                {selectedAsset.segment_count || 0} Micro-Segments
+                {selectedAsset.segment_count || 0} Protected Segments
               </Badge>
             </div>
 
             {/* Embed & Share */}
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                PROTECTED EMBED CODE
+                EMBED CODE
               </label>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
@@ -1205,17 +1205,17 @@ export default function Dashboard({ view: propView }) {
             {/* Allowed Domains */}
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                AUTHORIZED DOMAINS
+                ALLOWED WEBSITES / DOMAINS
               </label>
               <div style={{ fontSize: '13px', color: 'var(--text-primary)', padding: '10px 12px', background: 'var(--bg-secondary)', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
-                {selectedAsset.whitelist || 'All origins (open preview)'}
+                {selectedAsset.whitelist || 'All websites allowed'}
               </div>
             </div>
 
             {/* Active Playheads & Viewers */}
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                ACTIVE PLAYHEADS & SESSIONS ({(selectedAsset.sessions || []).length})
+                CURRENT ACTIVE VIEWERS ({(selectedAsset.sessions || []).length})
               </label>
               {(selectedAsset.sessions || []).length === 0 ? (
                 <div style={{ fontSize: '13px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
@@ -1238,9 +1238,9 @@ export default function Dashboard({ view: propView }) {
                     >
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{s.viewer_ip || 'viewer'}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Progress: {fmt(s.checkpoint)}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Watched: {fmt(s.checkpoint)}</div>
                       </div>
-                      <Badge variant="live" size="sm" dot>Pinging</Badge>
+                      <Badge variant="live" size="sm" dot>Watching</Badge>
                     </div>
                   ))}
                 </div>

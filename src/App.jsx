@@ -36,7 +36,7 @@ function RequireAuth({ children }) {
 function PublicOnly({ children }) {
     const { user, loading } = useAuth();
     if (loading) return <Loader />;
-    if (user) return <Navigate to="/app" replace />;
+    if (user) return <Navigate to="/app/studio" replace />;
     return children;
 }
 

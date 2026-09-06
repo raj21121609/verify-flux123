@@ -40,7 +40,7 @@ export default function AppShell() {
   const navItems = [
     {
       id: 'overview',
-      path: '/app',
+      path: '/app/overview',
       label: 'Overview',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -65,7 +65,7 @@ export default function AppShell() {
     {
       id: 'studio',
       path: '/app/studio',
-      label: 'DRM Studio',
+      label: 'Studio',
       badge: 'PRO',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -123,7 +123,7 @@ export default function AppShell() {
     {
       id: 'security',
       path: '/app/security',
-      label: 'Security & Audit',
+      label: 'Security',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="12" cy="12" r="10" />
@@ -134,7 +134,7 @@ export default function AppShell() {
     {
       id: 'api',
       path: '/app/api',
-      label: 'API & Webhooks',
+      label: 'Developer API',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <polyline points="16 18 22 12 16 6" />
@@ -156,10 +156,10 @@ export default function AppShell() {
   ];
 
   const isActive = (targetPath) => {
-    if (targetPath === '/app') {
-      return location.pathname === '/app' || location.pathname === '/app/';
+    if (targetPath === '/app/studio') {
+      return location.pathname === '/app/studio' || location.pathname === '/app' || location.pathname === '/app/';
     }
-    return location.pathname.startsWith(targetPath);
+    return location.pathname === targetPath || location.pathname.startsWith(targetPath + '/');
   };
 
   const handleNavClick = (e, targetPath) => {
@@ -213,8 +213,8 @@ export default function AppShell() {
             }}
           >
             <Link
-              to="/app"
-              onClick={(e) => handleNavClick(e, '/app')}
+              to="/app/studio"
+              onClick={(e) => handleNavClick(e, '/app/studio')}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -415,7 +415,7 @@ export default function AppShell() {
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--status-active)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: 'currentColor' }} />
-                    <span>Vault Online</span>
+                    <span>Online & Protected</span>
                   </div>
                 </div>
               </div>
@@ -484,7 +484,7 @@ export default function AppShell() {
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <span>Search assets, rules, sessions...</span>
+              <span>Search videos, domains, rules...</span>
               <kbd
                 style={{
                   marginLeft: 'auto',
@@ -519,7 +519,7 @@ export default function AppShell() {
               }}
             >
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }} />
-              <span>DRM Vault Active</span>
+              <span>Security Active</span>
             </div>
 
             {/* Upgrade CTA */}
@@ -534,7 +534,8 @@ export default function AppShell() {
         {/* Dynamic Route View Mount */}
         <main style={{ flex: 1, padding: '32px 36px', overflowY: 'auto' }}>
           <Routes>
-            <Route path="/" element={<Dashboard view="overview" />} />
+            <Route path="/" element={<Navigate to="/app/studio" replace />} />
+            <Route path="/studio" element={<VerifyFluxStudio />} />
             <Route path="/overview" element={<Dashboard view="overview" />} />
             <Route path="/videos" element={<Dashboard view="videos" />} />
             <Route path="/rules" element={<Dashboard view="rules" />} />
@@ -544,9 +545,8 @@ export default function AppShell() {
             <Route path="/security" element={<Dashboard view="security" />} />
             <Route path="/api" element={<Dashboard view="api" />} />
             <Route path="/settings" element={<Dashboard view="settings" />} />
-            <Route path="/studio" element={<VerifyFluxStudio />} />
             <Route path="/upgrade" element={<PricingPage />} />
-            <Route path="*" element={<Navigate to="/app" replace />} />
+            <Route path="*" element={<Navigate to="/app/studio" replace />} />
           </Routes>
         </main>
       </div>
@@ -587,7 +587,7 @@ export default function AppShell() {
               <input
                 type="text"
                 autoFocus
-                placeholder="Search commands, navigate, or filter assets..."
+                placeholder="Search commands, navigate, or filter videos..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
@@ -620,11 +620,11 @@ export default function AppShell() {
                 Quick Navigation
               </div>
               {[
-                { title: 'Video Library', subtitle: 'View all encrypted assets and playheads', path: '/app/videos' },
-                { title: 'Protect New Video (Studio)', subtitle: 'Segment and encrypt with ffmpeg.wasm', path: '/app/studio' },
-                { title: 'Security & Audit', subtitle: 'Check threat logs and blocked attempts', path: '/app/security' },
-                { title: 'Allowed Domains', subtitle: 'Manage origin restrictions', path: '/app/domains' },
-                { title: 'Analytics & Heatmap', subtitle: 'Watch time and geo-distribution', path: '/app/analytics' },
+                { title: 'Video Library', subtitle: 'View all your protected videos', path: '/app/videos' },
+                { title: 'Studio', subtitle: 'Upload and protect a video', path: '/app/studio' },
+                { title: 'Security Status', subtitle: 'Check protection status and settings', path: '/app/security' },
+                { title: 'Allowed Domains', subtitle: 'Manage allowed websites', path: '/app/domains' },
+                { title: 'Analytics', subtitle: 'Watch time and view stats', path: '/app/analytics' },
               ]
                 .filter((c) => c.title.toLowerCase().includes(searchQuery.toLowerCase()) || c.subtitle.toLowerCase().includes(searchQuery.toLowerCase()))
                 .map((cmd, idx) => (
