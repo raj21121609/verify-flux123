@@ -1,9 +1,10 @@
-// src/pages/Landing.jsx — Apple-Caliber Visual Design & DRM Telemetry Showcase
+// src/pages/Landing.jsx — Verify Flux DRM Landing Page
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
+import PixelGlowButton from '../components/ui/PixelGlowButton';
 
 export default function Landing() {
   const navigate = useNavigate();
@@ -11,8 +12,6 @@ export default function Landing() {
   const [activeFaq, setActiveFaq] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [resourcesOpen, setResourcesOpen] = useState(false);
-  const [securityModalOpen, setSecurityModalOpen] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(false);
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
@@ -113,15 +112,15 @@ export default function Landing() {
               onMouseEnter={(e) => (e.currentTarget.style.color = '#0B0D12')}
               onMouseLeave={(e) => (e.currentTarget.style.color = '#4B5563')}
             >
-              Capabilities
+              Features
             </button>
             <button
-              onClick={() => scrollToSection('architecture')}
+              onClick={() => scrollToSection('how-it-works')}
               style={{ background: 'none', border: 'none', color: '#4B5563', fontSize: '14px', fontWeight: 500, cursor: 'pointer', transition: 'color 0.15s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = '#0B0D12')}
               onMouseLeave={(e) => (e.currentTarget.style.color = '#4B5563')}
             >
-              Architecture
+              How It Works
             </button>
             <button
               onClick={() => scrollToSection('security')}
@@ -272,8 +271,8 @@ export default function Landing() {
             margin: '0 auto 20px',
           }}
         >
-          Protect every frame.<br />
-          <span style={{ color: '#2563EB' }}>Control every viewer.</span>
+          Protect your videos.<br />
+          <span style={{ color: '#2563EB' }}>Control where they play.</span>
         </h1>
 
         {/* Subtitle */}
@@ -286,10 +285,10 @@ export default function Landing() {
             margin: '0 auto 36px',
           }}
         >
-          Verify Flux is a next-generation video DRM platform that secures your content with military-grade encryption, dynamic access control, and real-time threat mitigation.
+          Upload your video, get a protected embed, and whitelist the exact domains where it's allowed to play. No downloads, no unauthorized re-hosting.
         </p>
 
-        {/* CTA Buttons */}
+        {/* CTA Button */}
         <div
           style={{
             display: 'flex',
@@ -300,52 +299,9 @@ export default function Landing() {
             marginBottom: '40px',
           }}
         >
-          <Link to="/login" style={{ textDecoration: 'none' }}>
-            <button
-              style={{
-                background: '#0B0D12',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '10px',
-                padding: '13px 26px',
-                fontSize: '15px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                letterSpacing: '-0.015em',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 12px rgba(11, 13, 18, 0.12)',
-                transition: 'opacity 0.15s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.9')}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-            >
-              <span>Get Started Free</span>
-              <span style={{ fontSize: '16px' }}>→</span>
-            </button>
-          </Link>
-
-          <button
-            onClick={() => scrollToSection('mockup-centerpiece')}
-            style={{
-              background: '#FFFFFF',
-              color: '#0B0D12',
-              border: '1px solid #E2E8F0',
-              borderRadius: '10px',
-              padding: '13px 24px',
-              fontSize: '15px',
-              fontWeight: 500,
-              cursor: 'pointer',
-              letterSpacing: '-0.015em',
-              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-              transition: 'background-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = '#F9FAFB')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
-          >
-            Explore Live Security Demo
-          </button>
+          <PixelGlowButton to="/login" size="lg">
+            Get started
+          </PixelGlowButton>
         </div>
 
         {/* 4 Value Proposition Checks */}
@@ -363,10 +319,10 @@ export default function Landing() {
           }}
         >
           {[
-            'Military-grade encryption',
-            'Real-time threat blocking',
+            'End-to-end encryption',
+            'Domain whitelisting',
             'No raw downloads',
-            'Global edge network',
+            'Works on every browser',
           ].map((item, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div
@@ -389,7 +345,7 @@ export default function Landing() {
           ))}
         </div>
 
-        {/* ─── Centerpiece Hero Mockup Card (Identical to Screenshot) ─── */}
+        {/* ─── Hero Demo Panel: Upload → Embed → Whitelist Visual ─── */}
         <div
           id="mockup-centerpiece"
           style={{
@@ -399,322 +355,278 @@ export default function Landing() {
             borderRadius: '20px',
             border: '1px solid #E5E7EB',
             boxShadow: '0 24px 60px -15px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.02)',
-            padding: '16px',
-            display: 'grid',
-            gridTemplateColumns: '1.5fr 1fr',
-            gap: '16px',
+            padding: '36px 32px',
             textAlign: 'left',
           }}
-          className="vf-mockup-grid"
         >
-          {/* Left: Cinematic Mountain Video Player */}
+          {/* 3-Step Flow */}
           <div
             style={{
-              borderRadius: '14px',
-              overflow: 'hidden',
-              position: 'relative',
-              aspectRatio: '16/10',
-              backgroundImage: 'url(/assets/mountain_preview.jpg)',
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: '16px',
-              boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.1)',
+              display: 'grid',
+              gridTemplateColumns: '1fr auto 1fr auto 1.4fr',
+              gap: '0',
+              alignItems: 'stretch',
             }}
+            className="vf-hero-flow-grid"
           >
-            {/* Top-Left: DRM Protected Badge */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div
-                style={{
-                  background: 'rgba(15, 23, 42, 0.65)',
-                  backdropFilter: 'blur(8px)',
-                  WebkitBackdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)',
-                  borderRadius: '6px',
-                  padding: '4px 10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: '#FFFFFF',
-                  fontFamily: 'var(--font-mono)',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                <span>🛡️</span>
-                <span>DRM PROTECTED</span>
-              </div>
-            </div>
-
-            {/* Center: Translucent Play Button */}
-            <div
-              onClick={() => setIsPlaying(!isPlaying)}
-              style={{
-                alignSelf: 'center',
-                width: '52px',
-                height: '52px',
-                borderRadius: '50%',
-                background: 'rgba(15, 23, 42, 0.65)',
-                backdropFilter: 'blur(8px)',
-                WebkitBackdropFilter: 'blur(8px)',
-                border: '1px solid rgba(255, 255, 255, 0.25)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'transform 0.15s ease, background-color 0.15s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
-              onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="#FFFFFF">
-                {isPlaying ? (
-                  <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-                ) : (
-                  <path d="M8 5v14l11-7z" />
-                )}
-              </svg>
-            </div>
-
-            {/* Bottom Controls Bar Overlay */}
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: '8px',
-                }}
-              >
-                <div
-                  style={{
-                    background: 'rgba(15, 23, 42, 0.65)',
-                    backdropFilter: 'blur(6px)',
-                    color: '#FFFFFF',
-                    fontSize: '11px',
-                    fontFamily: 'var(--font-mono)',
-                    fontWeight: 500,
-                    padding: '2px 8px',
-                    borderRadius: '4px',
-                  }}
-                >
-                  1080p
-                </div>
-                <div
-                  style={{
-                    color: 'rgba(255, 255, 255, 0.9)',
-                    fontSize: '11px',
-                    fontFamily: 'var(--font-mono)',
-                    fontWeight: 500,
-                  }}
-                >
-                  02:48 / 10:35
-                </div>
-              </div>
-
-              {/* Progress Line */}
-              <div
-                style={{
-                  width: '100%',
-                  height: '3px',
-                  borderRadius: '2px',
-                  background: 'rgba(255, 255, 255, 0.25)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: isPlaying ? '55%' : '27%',
-                    height: '100%',
-                    background: '#2563EB',
-                    transition: 'width 0.3s ease',
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Real-Time Telemetry & Active Protections Panel */}
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: '14px',
-              border: '1px solid #F1F5F9',
-              padding: '20px',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-          >
-            {/* Top Status Card */}
+            {/* Step 1: Upload */}
             <div
               style={{
                 background: '#FAFAF9',
-                borderRadius: '10px',
+                borderRadius: '14px',
                 border: '1px solid #E5E7EB',
-                padding: '14px 16px',
-                marginBottom: '16px',
+                padding: '24px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '14px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
-                <span style={{ fontSize: '13px', fontWeight: 600, color: '#059669' }}>
-                  Playback Authorized
-                </span>
-              </div>
-              <div style={{ fontSize: '11px', color: '#64748B', fontFamily: 'var(--font-mono)', marginBottom: '4px' }}>
-                Session ID: usr_9942 • 192.0.2.148
-              </div>
-              <div style={{ fontSize: '12px', color: '#4B5563' }}>
-                Access expires in <strong style={{ color: '#2563EB', fontFamily: 'var(--font-mono)' }}>02:47:19</strong>
-              </div>
-            </div>
-
-            {/* Active Protections List */}
-            <div>
               <div
                 style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#0B0D12',
-                  marginBottom: '12px',
-                }}
-              >
-                Active Protections
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {[
-                  { icon: '🛡️', label: 'Encrypted Playback', badge: 'ON', badgeColor: '#059669', badgeBg: '#ECFDF5' },
-                  { icon: '🌐', label: 'Domain Restriction', badge: 'ON', badgeColor: '#059669', badgeBg: '#ECFDF5' },
-                  { icon: '⬇️', label: 'Download Prevention', badge: 'ON', badgeColor: '#059669', badgeBg: '#ECFDF5' },
-                  { icon: '📷', label: 'Screen Capture Block', badge: 'ON', badgeColor: '#059669', badgeBg: '#ECFDF5' },
-                  { icon: '👥', label: 'Concurrent Session Limit', badge: '3', badgeColor: '#059669', badgeBg: '#ECFDF5' },
-                ].map((row, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      fontSize: '13px',
-                      color: '#374151',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '13px' }}>{row.icon}</span>
-                      <span>{row.label}</span>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: '4px',
-                        background: row.badgeBg,
-                        color: row.badgeColor,
-                        fontFamily: 'var(--font-mono)',
-                      }}
-                    >
-                      {row.badge}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Bottom Link to Security Details */}
-            <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #F1F5F9' }}>
-              <button
-                type="button"
-                onClick={() => setSecurityModalOpen(true)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748B',
-                  fontSize: '12px',
-                  fontWeight: 500,
-                  cursor: 'pointer',
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '12px',
+                  background: '#EFF6FF',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  width: '100%',
-                  padding: 0,
-                  transition: 'color 0.15s ease',
+                  justifyContent: 'center',
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = '#2563EB')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = '#64748B')}
               >
-                <span>View Full Security Details</span>
-                <span>›</span>
-              </button>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0B0D12', marginBottom: '4px' }}>Upload Video</div>
+                <div style={{ fontSize: '12px', color: '#64748B', lineHeight: 1.45 }}>Drop your MP4 file — it's processed locally in your browser</div>
+              </div>
+              {/* Mini file icon */}
+              <div
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  border: '1px dashed #CBD5E1',
+                  background: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  color: '#64748B',
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="23 7 16 12 23 17 23 7" />
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+                </svg>
+                <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 500 }}>course_lesson_3.mp4</span>
+              </div>
+            </div>
+
+            {/* Arrow 1→2 */}
+            <div style={{ display: 'flex', alignItems: 'center', padding: '0 8px' }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </div>
+
+            {/* Step 2: Embed Code Generated */}
+            <div
+              style={{
+                background: '#FAFAF9',
+                borderRadius: '14px',
+                border: '1px solid #E5E7EB',
+                padding: '24px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '14px',
+              }}
+            >
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '12px',
+                  background: '#EFF6FF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="16 18 22 12 16 6" />
+                  <polyline points="8 6 2 12 8 18" />
+                </svg>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0B0D12', marginBottom: '4px' }}>Get Embed Code</div>
+                <div style={{ fontSize: '12px', color: '#64748B', lineHeight: 1.45 }}>We encrypt it and give you a protected embed snippet</div>
+              </div>
+              {/* Mini code snippet */}
+              <div
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: '#0B0D12',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '10.5px',
+                  lineHeight: 1.5,
+                  color: '#94A3B8',
+                  overflow: 'hidden',
+                }}
+              >
+                <span style={{ color: '#64748B' }}>&lt;</span>
+                <span style={{ color: '#7DD3FC' }}>iframe</span>
+                <span style={{ color: '#64748B' }}> src=</span>
+                <span style={{ color: '#86EFAC' }}>"https://vf.io/e/x9f2"</span>
+                <span style={{ color: '#64748B' }}>&gt;</span>
+              </div>
+            </div>
+
+            {/* Arrow 2→3 */}
+            <div style={{ display: 'flex', alignItems: 'center', padding: '0 8px' }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </div>
+
+            {/* Step 3: Whitelisted vs Blocked */}
+            <div
+              style={{
+                background: '#FAFAF9',
+                borderRadius: '14px',
+                border: '1px solid #E5E7EB',
+                padding: '24px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '14px',
+              }}
+            >
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '12px',
+                  background: '#EFF6FF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0B0D12', marginBottom: '4px' }}>Whitelist Domains</div>
+                <div style={{ fontSize: '12px', color: '#64748B', lineHeight: 1.45 }}>Your video only plays on domains you approve</div>
+              </div>
+
+              {/* Two mini browser mockups side by side */}
+              <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
+                {/* Whitelisted domain - plays ✓ */}
+                <div
+                  style={{
+                    flex: 1,
+                    borderRadius: '8px',
+                    border: '1.5px solid #BBF7D0',
+                    background: '#F0FDF4',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Browser chrome */}
+                  <div
+                    style={{
+                      background: '#DCFCE7',
+                      padding: '5px 8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      borderBottom: '1px solid #BBF7D0',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: '3px' }}>
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#86EFAC' }} />
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#86EFAC' }} />
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#86EFAC' }} />
+                    </div>
+                    <div style={{ flex: 1, fontSize: '8px', fontFamily: 'var(--font-mono)', color: '#166534', textAlign: 'center' }}>
+                      mysite.com
+                    </div>
+                  </div>
+                  <div style={{ padding: '10px 8px', textAlign: 'center' }}>
+                    {/* Play icon + check */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginBottom: '4px' }}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="#059669">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    <div style={{ fontSize: '9px', fontWeight: 600, color: '#166534' }}>Playing</div>
+                  </div>
+                </div>
+
+                {/* Non-whitelisted domain - blocked ✗ */}
+                <div
+                  style={{
+                    flex: 1,
+                    borderRadius: '8px',
+                    border: '1.5px solid #FECACA',
+                    background: '#FEF2F2',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {/* Browser chrome */}
+                  <div
+                    style={{
+                      background: '#FEE2E2',
+                      padding: '5px 8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      borderBottom: '1px solid #FECACA',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: '3px' }}>
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#FCA5A5' }} />
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#FCA5A5' }} />
+                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#FCA5A5' }} />
+                    </div>
+                    <div style={{ flex: 1, fontSize: '8px', fontFamily: 'var(--font-mono)', color: '#991B1B', textAlign: 'center' }}>
+                      pirate-site.io
+                    </div>
+                  </div>
+                  <div style={{ padding: '10px 8px', textAlign: 'center' }}>
+                    {/* Shield + X */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', marginBottom: '4px' }}>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      </svg>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#DC2626" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </div>
+                    <div style={{ fontSize: '9px', fontWeight: 600, color: '#991B1B' }}>Blocked</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* ─── Social Proof: Trusted by Creators and Enterprises Worldwide ─── */}
-        <div style={{ marginTop: '64px', marginBottom: '64px' }}>
-          <div
-            style={{
-              fontSize: '12px',
-              fontWeight: 500,
-              color: '#64748B',
-              marginBottom: '24px',
-            }}
-          >
-            Trusted by creators and enterprises worldwide
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '48px',
-              flexWrap: 'wrap',
-              opacity: 0.75,
-            }}
-          >
-            {/* MetaLab */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontWeight: 700, fontSize: '17px', letterSpacing: '-0.02em' }}>
-              <span>❄</span>
-              <span>Metalab</span>
-            </div>
-
-            {/* Figma */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontWeight: 700, fontSize: '17px', letterSpacing: '-0.02em' }}>
-              <span>⧉</span>
-              <span>Figma</span>
-            </div>
-
-            {/* Pentagram */}
-            <div style={{ color: '#64748B', fontWeight: 800, fontSize: '18px', letterSpacing: '-0.03em', fontFamily: 'serif' }}>
-              Pentagram
-            </div>
-
-            {/* Google */}
-            <div style={{ color: '#64748B', fontWeight: 700, fontSize: '18px', letterSpacing: '-0.02em' }}>
-              Google
-            </div>
-
-            {/* Spotify */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontWeight: 700, fontSize: '17px', letterSpacing: '-0.02em' }}>
-              <span>●</span>
-              <span>Spotify</span>
-            </div>
-
-            {/* Webflow */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#64748B', fontWeight: 800, fontSize: '17px', letterSpacing: '-0.02em' }}>
-              <span>W</span>
-              <span>Webflow</span>
-            </div>
-          </div>
-        </div>
-
-        {/* ─── 4 Feature Cards Row (Exact Match from Screenshot) ─── */}
+        {/* ─── 4 Feature Cards ─── */}
         <div
           id="capabilities"
           style={{
@@ -722,9 +634,10 @@ export default function Landing() {
             gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
             gap: '20px',
             textAlign: 'left',
+            marginTop: '64px',
           }}
         >
-          {/* Card 1: Unbreakable Protection */}
+          {/* Card 1: Encrypted Video Delivery */}
           <div
             style={{
               background: '#FFFFFF',
@@ -752,14 +665,14 @@ export default function Landing() {
               🔒
             </div>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0B0D12', marginBottom: '8px' }}>
-              Unbreakable Protection
+              Encrypted Video Delivery
             </h3>
             <p style={{ fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>
-              AES-256 encryption and secure key rotation keep your content completely locked down.
+              Your video is encrypted end-to-end. There's no raw file for viewers to download or extract.
             </p>
           </div>
 
-          {/* Card 2: Granular Access Control */}
+          {/* Card 2: Domain Whitelisting */}
           <div
             style={{
               background: '#FFFFFF',
@@ -784,13 +697,13 @@ export default function Landing() {
                 marginBottom: '16px',
               }}
             >
-              👥
+              🌐
             </div>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0B0D12', marginBottom: '8px' }}>
-              Granular Access Control
+              Domain Whitelisting
             </h3>
             <p style={{ fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>
-              Define exactly who can watch, where they can watch, and for how long.
+              Choose exactly which websites can embed and play your video. Anywhere else, it won't load.
             </p>
           </div>
 
@@ -822,10 +735,10 @@ export default function Landing() {
               🛡️
             </div>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0B0D12', marginBottom: '8px' }}>
-              Real-Time Threat Response
+              Instant Threat Blocking
             </h3>
             <p style={{ fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>
-              Detect and block unauthorized access, leaks, and suspicious activity instantly.
+              If someone tries to play your video on an unauthorized site, it's blocked immediately — no delay.
             </p>
           </div>
 
@@ -857,18 +770,18 @@ export default function Landing() {
               📊
             </div>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: '#0B0D12', marginBottom: '8px' }}>
-              Deep Analytics
+              Viewer Analytics
             </h3>
             <p style={{ fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>
-              Understand your audience and content performance with advanced analytics.
+              See who's watching, where they're watching from, and how much of your video they've seen.
             </p>
           </div>
         </div>
       </section>
 
-      {/* ─── Architecture & 4-Step Lifecycle ─── */}
+      {/* ─── How It Works — 4 Steps ─── */}
       <section
-        id="architecture"
+        id="how-it-works"
         style={{
           padding: '80px 24px',
           maxWidth: '1240px',
@@ -878,30 +791,31 @@ export default function Landing() {
       >
         <div style={{ textAlign: 'center', marginBottom: '56px' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#2563EB', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            The 4-Step Lifecycle
+            How It Works
           </span>
           <h2 style={{ fontSize: '32px', fontWeight: 700, letterSpacing: '-0.025em', color: '#0B0D12', margin: '12px 0 10px' }}>
-            How Verify Flux DRM Works
+            Four steps. Full protection.
           </h2>
           <p style={{ fontSize: '15px', color: '#4B5563', maxWidth: '600px', margin: '0 auto' }}>
-            Zero server re-encoding costs. High performance WebAssembly client-side segmentation directly in volatile memory.
+            Upload, encrypt, whitelist, done. Your video plays only where you want it to.
           </p>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
           {[
-            { step: '01', title: 'Local Ingest & Split', desc: 'Your master MP4 is processed locally via ffmpeg.wasm into discrete micro-segments inside browser OPFS.' },
-            { step: '02', title: 'AES-CTR Key Wrapping', desc: 'Each segment receives a unique cryptographic key wrapped with an asymmetric vault transport secret.' },
-            { step: '03', title: 'Origin & Session Lock', desc: 'Specify whitelisted domains, IP geo-fences, and active viewer limits for the asset.' },
-            { step: '04', title: 'Protected Stream Delivery', desc: 'Self-assembling encrypted player decodes segments in volatile memory only while authorized.' },
+            { step: '01', title: 'You upload your video', desc: 'Drop your MP4 into Verify Flux. The file is processed locally in your browser — it never leaves your machine unencrypted.' },
+            { step: '02', title: 'We encrypt it automatically', desc: 'Your video is split into encrypted segments. There\'s no raw file anyone can grab — just protected fragments.' },
+            { step: '03', title: 'You whitelist your domain(s)', desc: 'Tell us which websites are allowed to play your video. Only those exact domains will work — every other site is automatically blocked.', highlight: true },
+            { step: '04', title: 'Your video plays only where you allow it', desc: 'Embed it on your whitelisted sites and it plays perfectly. Try loading it anywhere else and it simply won\'t work.' },
           ].map((card, i) => (
             <div
               key={i}
               style={{
                 padding: '28px',
                 borderRadius: '16px',
-                background: '#FFFFFF',
-                border: '1px solid #E5E7EB',
+                background: card.highlight ? '#EFF6FF' : '#FFFFFF',
+                border: card.highlight ? '2px solid #2563EB' : '1px solid #E5E7EB',
+                position: 'relative',
               }}
             >
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', fontWeight: 700, color: '#2563EB', marginBottom: '12px' }}>
@@ -913,12 +827,31 @@ export default function Landing() {
               <p style={{ fontSize: '13px', color: '#4B5563', lineHeight: 1.55 }}>
                 {card.desc}
               </p>
+              {card.highlight && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '-10px',
+                    right: '16px',
+                    background: '#2563EB',
+                    color: '#FFFFFF',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    padding: '2px 10px',
+                    borderRadius: '999px',
+                    letterSpacing: '0.03em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Core mechanic
+                </div>
+              )}
             </div>
           ))}
         </div>
       </section>
 
-      {/* ─── Security Telemetry Overview ─── */}
+      {/* ─── Cross-Platform Deployment ─── */}
       <section
         id="security"
         style={{
@@ -934,10 +867,6 @@ export default function Landing() {
             borderRadius: '24px',
             border: '1px solid #E5E7EB',
             padding: '48px',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: '40px',
-            alignItems: 'center',
           }}
         >
           <div>
@@ -947,7 +876,7 @@ export default function Landing() {
             <h2 style={{ fontSize: '28px', fontWeight: 700, letterSpacing: '-0.025em', color: '#0B0D12', margin: '14px 0 12px' }}>
               Runs natively on all modern browsers and devices
             </h2>
-            <p style={{ fontSize: '14px', color: '#4B5563', lineHeight: 1.6, marginBottom: '24px' }}>
+            <p style={{ fontSize: '14px', color: '#4B5563', lineHeight: 1.6, marginBottom: '24px', maxWidth: '700px' }}>
               No third-party desktop apps or player plugins required. Verify Flux runs directly in HTML5 and WebAssembly on Apple Safari, Google Chrome, Mozilla Firefox, Microsoft Edge, iOS, and Android.
             </p>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -967,38 +896,6 @@ export default function Landing() {
                   {p}
                 </span>
               ))}
-            </div>
-          </div>
-
-          <div
-            style={{
-              background: '#FFFFFF',
-              borderRadius: '16px',
-              border: '1px solid #E5E7EB',
-              padding: '28px',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
-            }}
-          >
-            <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#0B0D12', marginBottom: '18px' }}>
-              Live DRM Vault Telemetry
-            </h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#4B5563' }}>DRM Vault Status</span>
-                <span style={{ color: '#059669', fontWeight: 600 }}>● 100.0% Operational</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#4B5563' }}>Active Transport Handshakes</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: '#0B0D12' }}>1,482 / sec</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#4B5563' }}>Blocked Piracy Attempts</span>
-                <span style={{ color: '#D97706', fontWeight: 600 }}>3,249 requests</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                <span style={{ color: '#4B5563' }}>Decryption Latency</span>
-                <span style={{ fontFamily: 'var(--font-mono)', color: '#2563EB', fontWeight: 600 }}>0.8ms / frame</span>
-              </div>
             </div>
           </div>
         </div>
@@ -1308,7 +1205,7 @@ export default function Landing() {
               marginBottom: '16px',
             }}
           >
-            Ready to secure your video content?
+            Ready to protect your video content?
           </h2>
           <p
             style={{
@@ -1319,7 +1216,7 @@ export default function Landing() {
               lineHeight: 1.5,
             }}
           >
-            Join the creators and organizations who trust Verify Flux to protect their revenue and intellectual property.
+            Upload your first video, whitelist your domain, and see Verify Flux in action — it takes less than two minutes.
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
@@ -1340,7 +1237,7 @@ export default function Landing() {
               </button>
             </Link>
             <button
-              onClick={() => scrollToSection('architecture')}
+              onClick={() => scrollToSection('how-it-works')}
               style={{
                 background: 'transparent',
                 color: '#FFFFFF',
@@ -1352,7 +1249,7 @@ export default function Landing() {
                 cursor: 'pointer',
               }}
             >
-              Read Architecture Docs
+              See How It Works
             </button>
           </div>
         </div>
@@ -1380,50 +1277,24 @@ export default function Landing() {
         </div>
 
         <div style={{ display: 'flex', gap: '20px' }}>
-          <span style={{ color: '#059669', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }} />
-            Vault Operational
-          </span>
           <Link to="/login" style={{ color: '#64748B', textDecoration: 'none' }}>Console</Link>
           <a href="#privacy" onClick={(e) => e.preventDefault()} style={{ color: '#64748B', textDecoration: 'none' }}>Privacy</a>
-          <a href="#terms" onClick={(e) => e.preventDefault()} style={{ color: '#64748B', textDecoration: 'none' }}>Security Terms</a>
+          <a href="#terms" onClick={(e) => e.preventDefault()} style={{ color: '#64748B', textDecoration: 'none' }}>Terms</a>
         </div>
       </footer>
-
-      {/* ─── Security Details Modal ─── */}
-      {securityModalOpen && (
-        <Modal
-          isOpen={securityModalOpen}
-          onClose={() => setSecurityModalOpen(false)}
-          title="Active DRM Cryptographic Telemetry"
-          subtitle="Real-time security parameters enforced on asset_9f81a3d0"
-          maxWidth="620px"
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontSize: '13px' }}>
-            <div style={{ padding: '12px 14px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontWeight: 600, color: '#0B0D12', marginBottom: '4px' }}>AES-CTR 128-bit Per-Segment Key Derivation</div>
-              <div style={{ color: '#64748B' }}>Every 2-second video segment is encrypted with unique ephemeral keys generated in volatile RAM.</div>
-            </div>
-            <div style={{ padding: '12px 14px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontWeight: 600, color: '#0B0D12', marginBottom: '4px' }}>Dynamic Viewer Forensic Watermark</div>
-              <div style={{ color: '#64748B' }}>Viewer IP (192.0.2.148) and Session ID (usr_9942) burned dynamically across media frames.</div>
-            </div>
-            <div style={{ padding: '12px 14px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-              <div style={{ fontWeight: 600, color: '#0B0D12', marginBottom: '4px' }}>Hardware Screen Scraper Defense</div>
-              <div style={{ color: '#64748B' }}>Direct canvas isolation prevents unauthorized screen recording extensions from grabbing raw buffers.</div>
-            </div>
-            <Button variant="primary" size="md" onClick={() => setSecurityModalOpen(false)} style={{ alignSelf: 'flex-end', marginTop: '8px' }}>
-              Close Telemetry
-            </Button>
-          </div>
-        </Modal>
-      )}
 
       {/* Responsive adjustments */}
       <style>{`
         @media (max-width: 860px) {
-          .vf-mockup-grid {
+          .vf-hero-flow-grid {
             grid-template-columns: 1fr !important;
+          }
+          .vf-hero-flow-grid > div:nth-child(2),
+          .vf-hero-flow-grid > div:nth-child(4) {
+            display: flex;
+            justify-content: center;
+            transform: rotate(90deg);
+            padding: 4px 0 !important;
           }
           .vf-nav-desktop {
             display: none !important;
