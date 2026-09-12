@@ -66,7 +66,8 @@ export default async function handler(req, res) {
             return res.status(200).json({
                 sessionID: data.id,
                 sessionToken: createSessionToken(assetID, data.id),
-                copyID: createCopyID(assetID, data.id)
+                copyID: createCopyID(assetID, data.id),
+                watermark: createWatermarkEnvelope(assetID, data.id)
             });
         }
 
@@ -111,4 +112,20 @@ function createCopyID(assetID, sessionID) {
         .update(`copy:${assetID}:${sessionID}`)
         .digest('base64url');
     return `vf-${digest.slice(0, 16)}`;
+}
+
+// This envelope is an attribution artifact only. It is deliberately separate
+// from session authorization and transport-key derivation, so possession of it
+// cannot unlock or decrypt an asset.
+function createWatermarkEnvelope(assetID, sessionID) {
+    const copyID = createCopyID(assetID, sessionID);
+    const watermarkVersion = 'vfwm-1';
+    const issuedAt = new Date().toISOString();
+    const nonce = crypto.randomBytes(12).toString('base64url');
+    const payload = `${watermarkVersion}.${assetID}.${copyID}.${issuedAt}.${nonce}`;
+    const signature = crypto.createHmac('sha256', signingKey())
+        .update(`watermark:${payload}`)
+        .digest('base64url');
+
+    return { copyID, assetID, watermarkVersion, issuedAt, nonce, signature };
 }

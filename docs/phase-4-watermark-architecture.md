@@ -1,6 +1,6 @@
 # Phase 4: Invisible Forensic Watermark Architecture
 
-Status: architecture locked; implementation gated  
+Status: cryptographic envelope implemented; media embedding gated
 Security posture: watermarking is outside the DRM authorization path
 
 ## Decision
@@ -36,6 +36,10 @@ The server-issued payload should contain:
 - `signature`
 
 The signature is for watermark attribution and tamper detection only. `/api/unlock` must never accept it as authorization.
+
+The current implementation issues the envelope from `/api/checkpoint` and verifies
+decoded envelopes through `/api/forensics/verify-watermark`. Neither endpoint
+accepts raw video, segment keys, or an unlock credential.
 
 ## Watermark design
 
@@ -80,4 +84,3 @@ Phase 4 runtime code cannot ship until all are true:
 - A tampered watermark is rejected or reported with low confidence.
 - Kill switch, domain whitelist, and RSA/AES playback tests still pass.
 - Memory and processing limits are enforced for large videos.
-
