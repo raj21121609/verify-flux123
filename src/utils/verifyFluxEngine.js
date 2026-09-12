@@ -1140,13 +1140,17 @@ async function initWatermarks() {
 
 // ── Session tracking ──────────────────────────────────────────────────────────
 var SESSION_ID = null;
+var SESSION_TOKEN = null;
 async function startSession() {
     try {
         var r = await fetch(VAULT_URL + '/api/checkpoint', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ assetID: ASSET_ID, viewerURL: window.location.href })
         });
-        SESSION_ID = (await r.json()).sessionID;
+        var session = await r.json();
+        if (!r.ok || !session.sessionID || !session.sessionToken) return;
+        SESSION_ID = session.sessionID;
+        SESSION_TOKEN = session.sessionToken;
     } catch(e) {}
 }
 async function pingSession(cp) {
@@ -1154,7 +1158,7 @@ async function pingSession(cp) {
     try {
         await fetch(VAULT_URL + '/api/checkpoint', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ assetID: ASSET_ID, sessionID: SESSION_ID, checkpoint: cp })
+            body: JSON.stringify({ assetID: ASSET_ID, sessionID: SESSION_ID, sessionToken: SESSION_TOKEN, checkpoint: cp })
         });
     } catch(e) {}
 }
