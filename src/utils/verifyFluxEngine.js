@@ -1123,7 +1123,8 @@ function appendBuffer(sb, chunk) {
 async function initWatermarks() {
     var ip = 'unknown';
     try { ip = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
-    var info = ip + ' | ' + window.location.href + ' | ' + new Date().toISOString().slice(0,19);
+    var copyLabel = window.VF_COPY_ID || 'unassigned-copy';
+    var info = copyLabel + ' | ' + ip + ' | ' + new Date().toISOString().slice(0,19);
     var wms = document.getElementById('wm-s');
     if (wms) {
         wms.textContent = info + '\\n' + info + '\\n' + info;
@@ -1131,7 +1132,7 @@ async function initWatermarks() {
     }
     var wmd = document.getElementById('wm-d');
     if (wmd) {
-        wmd.textContent = ip + '\\n' + window.location.hostname;
+        wmd.textContent = copyLabel + '\\n' + window.location.hostname;
         wmd.style.display = 'block';
         function mv() { wmd.style.left = (5+Math.random()*75)+'vw'; wmd.style.top = (5+Math.random()*85)+'vh'; }
         mv(); setInterval(mv, 30000);
@@ -1151,6 +1152,8 @@ async function startSession() {
         if (!r.ok || !session.sessionID || !session.sessionToken) return;
         SESSION_ID = session.sessionID;
         SESSION_TOKEN = session.sessionToken;
+        window.VF_COPY_ID = session.copyID || 'unassigned-copy';
+        initWatermarks();
     } catch(e) {}
 }
 async function pingSession(cp) {

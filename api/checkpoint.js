@@ -65,7 +65,8 @@ export default async function handler(req, res) {
 
             return res.status(200).json({
                 sessionID: data.id,
-                sessionToken: createSessionToken(assetID, data.id)
+                sessionToken: createSessionToken(assetID, data.id),
+                copyID: createCopyID(assetID, data.id)
             });
         }
 
@@ -100,4 +101,14 @@ function verifySessionToken(token, assetID, sessionID) {
     const expected = crypto.createHmac('sha256', signingKey()).update(payload).digest();
     const provided = Buffer.from(signature, 'base64url');
     return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+}
+
+// The copy ID is an attribution handle, never an authorization credential.
+// It is reproducible from the server secret and session identity without
+// storing another secret in the database or exposing any DRM key material.
+function createCopyID(assetID, sessionID) {
+    const digest = crypto.createHmac('sha256', signingKey())
+        .update(`copy:${assetID}:${sessionID}`)
+        .digest('base64url');
+    return `vf-${digest.slice(0, 16)}`;
 }
