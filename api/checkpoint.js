@@ -31,6 +31,15 @@ export default async function handler(req, res) {
         if (sessionID) {
             const token = verifySessionToken(sessionToken, assetID, sessionID);
             if (!token) return res.status(401).json({ error: 'Invalid or expired session token' });
+            const copyID = createCopyID(assetID, sessionID);
+            const { data: revokedCopy, error: revocationError } = await supabase
+                .from('revoked_copies')
+                .select('copy_id')
+                .eq('asset_id', assetID)
+                .eq('copy_id', copyID)
+                .maybeSingle();
+            if (revocationError) console.error('Copy revocation check failed:', revocationError.message);
+            if (revokedCopy) return res.status(403).json({ error: 'This playback copy has been revoked' });
 
             // Heartbeat ping — update existing session
             const { error } = await supabase
@@ -47,6 +56,7 @@ export default async function handler(req, res) {
                 recordForensicEvent({
                     assetID,
                     sessionID,
+                    copyID,
                     eventType: 'session_heartbeat',
                     metadata: { checkpoint: Math.max(0, parseInt(checkpoint) || 0) }
                 }).catch(err => console.error('Forensic heartbeat error:', err));

@@ -1176,10 +1176,14 @@ async function startSession() {
 async function pingSession(cp) {
     if (!SESSION_ID) return;
     try {
-        await fetch(VAULT_URL + '/api/checkpoint', {
+        var response = await fetch(VAULT_URL + '/api/checkpoint', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ assetID: ASSET_ID, sessionID: SESSION_ID, sessionToken: SESSION_TOKEN, checkpoint: cp })
         });
+        if (response.status === 403) {
+            player.pause(); player.src = '';
+            showError('Playback copy revoked', 'This viewing copy has been revoked by the owner.', false);
+        }
     } catch(e) {}
 }
 

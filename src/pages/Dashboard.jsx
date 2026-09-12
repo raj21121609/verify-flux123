@@ -122,6 +122,7 @@ export default function Dashboard({ view: propView }) {
   const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'sessions' | 'name'
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [selectedAsset, setSelectedAsset] = useState(null);
+  const [forensicEvents, setForensicEvents] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
   // Access Rules state
@@ -147,7 +148,11 @@ export default function Dashboard({ view: propView }) {
   const loadAssets = useCallback(async () => {
     if (!user?.email) return;
     try {
-      const r = await fetch(`${VAULT_URL}/api/dashboard?email=${encodeURIComponent(user.email)}`);
+      const idToken = await user.getIdToken?.();
+      if (!idToken) return;
+      const r = await fetch(`${VAULT_URL}/api/dashboard`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
       if (r.ok) {
         const d = await r.json();
         if (d.assets && d.assets.length > 0) {
@@ -163,16 +168,41 @@ export default function Dashboard({ view: propView }) {
     return () => clearInterval(id);
   }, [loadAssets]);
 
+  useEffect(() => {
+    let active = true;
+    const loadForensicEvents = async () => {
+      if (!selectedAsset?.id) return;
+      try {
+        const idToken = await user?.getIdToken?.();
+        if (!idToken) return;
+        const response = await fetch(`${VAULT_URL}/api/forensics/asset?id=${encodeURIComponent(selectedAsset.id)}`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active) setForensicEvents(data.events || []);
+      } catch {}
+    };
+    setForensicEvents([]);
+    loadForensicEvents();
+    return () => { active = false; };
+  }, [selectedAsset?.id, user]);
+
   // Handle remote kill switch
   const handleKill = async (assetID) => {
     if (!confirm('Are you sure you want to block this video? Playback will immediately stop everywhere.')) return;
     try {
+      const idToken = await user?.getIdToken?.();
+      if (!idToken) throw new Error('Authentication required');
       await fetch(`${VAULT_URL}/api/kill`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assetID, ownerEmail: user?.email || 'alex.chen@verifyflux.io' }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ assetID }),
       });
-    } catch {}
+    } catch {
+      showToast('Unable to block video: authentication failed.');
+      return;
+    }
 
     setAssets((prev) =>
       prev.map((a) => (a.id === assetID ? { ...a, killed: true } : a))
@@ -181,6 +211,23 @@ export default function Dashboard({ view: propView }) {
       setSelectedAsset((prev) => (prev ? { ...prev, killed: true } : null));
     }
     showToast('Video blocked. Playback stopped everywhere.');
+  };
+
+  const handleRevokeCopy = async (assetID, copyID) => {
+    if (!confirm(`Revoke playback copy ${copyID}? The copy will stop at its next heartbeat.`)) return;
+    try {
+      const idToken = await user?.getIdToken?.();
+      if (!idToken) throw new Error('Authentication required');
+      const response = await fetch(`${VAULT_URL}/api/forensics/revoke-copy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ assetID, copyID, reason: 'Owner revoked from forensic dashboard' }),
+      });
+      if (!response.ok) throw new Error('Copy revocation failed');
+      showToast(`Playback copy ${copyID} revoked.`);
+    } catch {
+      showToast('Unable to revoke playback copy.');
+    }
   };
 
   // Filter and sort assets
@@ -1241,6 +1288,36 @@ export default function Dashboard({ view: propView }) {
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Watched: {fmt(s.checkpoint)}</div>
                       </div>
                       <Badge variant="live" size="sm" dot>Watching</Badge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Forensic evidence */}
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                FORENSIC EVIDENCE ({forensicEvents.length})
+              </label>
+              {forensicEvents.length === 0 ? (
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                  No recorded forensic evidence yet.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '220px', overflowY: 'auto' }}>
+                  {forensicEvents.map((event) => (
+                    <div key={event.id} style={{ padding: '9px 11px', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-primary)' }}>{event.event_type}</span>
+                        {event.risk_score !== null && <Badge variant={event.risk_score >= 50 ? 'killed' : 'neutral'} size="sm">Risk {event.risk_score}</Badge>}
+                      </div>
+                      <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--text-muted)' }}>{ago(event.event_time)}</div>
+                      {event.copy_id && (
+                        <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-muted)' }}>{event.copy_id}</span>
+                          <Button variant="secondary" size="sm" onClick={() => handleRevokeCopy(selectedAsset.id, event.copy_id)}>Revoke copy</Button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -213,3 +213,17 @@ The initial rules are:
 
 These records are advisory evidence only. They do not identify a person, block
 playback, revoke a copy, or alter the DRM trust path.
+
+## 12. Production activation checklist
+
+Before deploying the owner-facing forensic controls:
+
+1. Set `FIREBASE_PROJECT_ID` in the Vercel/server environment. Owner APIs fail
+   closed until Firebase ID tokens can be verified.
+2. Apply `supabase/migrations/202609120001_forensic_events.sql`.
+3. Apply `supabase/migrations/202609120002_revoked_copies.sql`.
+4. Ensure every production owner uses Firebase authentication; local development
+   sessions intentionally cannot call owner-only APIs.
+
+After activation, dashboard asset queries, forensic timelines, copy revocation,
+asset creation, and global kill requests require a verified Firebase ID token.

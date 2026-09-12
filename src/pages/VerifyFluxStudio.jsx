@@ -168,14 +168,16 @@ export default function VerifyFluxStudio() {
       setProgress({ pct: 90, label: 'Saving security rules…' });
       addTerminalLog('Applying domain restrictions to vault...', 'system');
 
+      const idToken = await user?.getIdToken?.();
+      if (!idToken) throw new Error('A verified Firebase session is required to save an asset.');
+
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
         body: JSON.stringify({
           brain: data.brain,
           segmentCount: data.segmentCount,
           whitelist: whitelist.split(',').map(s => s.trim()).filter(Boolean),
-          email,
           fileName: file.name,
         }),
       });

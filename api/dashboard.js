@@ -13,6 +13,7 @@
 // }
 
 import { createClient } from '@supabase/supabase-js';
+import { requireOwner } from './auth.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -20,22 +21,20 @@ export default async function handler(req, res) {
     // CORS — always first
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'GET')    return res.status(405).json({ error: 'Method Not Allowed' });
 
     try {
-        const { email } = req.query;
-        if (!email || !email.includes('@')) {
-            return res.status(400).json({ error: 'Missing or invalid email' });
-        }
+        const owner = await requireOwner(req, res);
+        if (!owner) return;
 
         // Fetch all assets for this owner
         const { data: assets, error: assetErr } = await supabase
             .from('assets')
             .select('id, file_name, segment_count, whitelist, killed, created_at')
-            .eq('owner_email', email)
+            .eq('owner_email', owner.email)
             .order('created_at', { ascending: false });
 
         if (assetErr) {

@@ -4,18 +4,21 @@
 // to refresh every 5 seconds without reloading all assets)..
 
 import { createClient } from '@supabase/supabase-js';
+import { requireOwner } from '../auth.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
 export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     if (req.method === 'OPTIONS') return res.status(204).end();
     if (req.method !== 'GET')    return res.status(405).json({ error: 'Method Not Allowed' });
 
     try {
+        const owner = await requireOwner(req, res);
+        if (!owner) return;
         const { id } = req.query;
         if (!id) return res.status(400).json({ error: 'Missing id' });
 
@@ -26,6 +29,7 @@ export default async function handler(req, res) {
             .from('assets')
             .select('id, file_name, segment_count, whitelist, killed, created_at')
             .eq('id', id)
+            .eq('owner_email', owner.email)
             .single();
 
         if (aErr || !asset) return res.status(404).json({ error: 'Asset not found' });
