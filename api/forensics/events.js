@@ -10,6 +10,7 @@ export async function recordForensicEvent({
     sessionID = null,
     copyID = null,
     eventType,
+    riskScore = null,
     metadata = {}
 }) {
     if (!assetID || !eventType) return;
@@ -19,6 +20,7 @@ export async function recordForensicEvent({
         session_id: sessionID,
         copy_id: copyID,
         event_type: eventType,
+        risk_score: Number.isInteger(riskScore) ? Math.max(0, Math.min(100, riskScore)) : null,
         metadata_json: sanitizeMetadata(metadata)
     }]);
 

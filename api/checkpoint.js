@@ -7,6 +7,7 @@
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { recordForensicEvent } from './forensics/events.js';
+import { detectSessionStartAnomalies } from './forensics/anomalies.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -88,6 +89,12 @@ export default async function handler(req, res) {
                 eventType: 'watermark_issued',
                 metadata: { watermarkVersion: watermark.watermarkVersion }
             }).catch(err => console.error('Forensic watermark-issue error:', err));
+            detectSessionStartAnomalies({
+                assetID,
+                sessionID: data.id,
+                copyID,
+                viewerIP: ip
+            }).catch(err => console.error('Forensic session anomaly error:', err));
 
             return res.status(200).json({
                 sessionID: data.id,

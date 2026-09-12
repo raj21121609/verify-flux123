@@ -4,6 +4,7 @@
 
 import crypto from 'crypto';
 import { recordForensicEvent } from './events.js';
+import { detectWatermarkVerificationAnomalies } from './anomalies.js';
 
 export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -39,6 +40,10 @@ export default async function handler(req, res) {
                     issuedAt: watermark.issuedAt
                 }
             }).catch(err => console.error('Forensic verification event error:', err));
+            detectWatermarkVerificationAnomalies({
+                assetID: watermark.assetID,
+                copyID: watermark.copyID
+            }).catch(err => console.error('Forensic watermark anomaly error:', err));
         }
 
         return res.status(200).json({

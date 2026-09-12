@@ -200,3 +200,16 @@ The current server integration records session starts, heartbeat activity,
 watermark issuance, and successfully verified watermark envelopes. Event writes
 are best-effort: a forensic storage failure is logged but cannot block DRM
 playback, kill-switch behavior, or asset decryption.
+
+## 11. Phase 7 anomaly rules
+
+Phase 7 uses deterministic rules so each alert can be explained and audited.
+The initial rules are:
+
+- `rapid_sessions_same_network`: three or more sessions for one asset from the
+  same IP within ten minutes; risk score 55.
+- `repeated_watermark_verification`: five or more verified scans for one copy
+  in seven days; risk score 35.
+
+These records are advisory evidence only. They do not identify a person, block
+playback, revoke a copy, or alter the DRM trust path.
