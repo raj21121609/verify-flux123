@@ -1124,19 +1124,35 @@ async function initWatermarks() {
     var ip = 'unknown';
     try { ip = (await (await fetch('https://api.ipify.org?format=json')).json()).ip; } catch(e) {}
     var copyLabel = window.VF_COPY_ID || 'unassigned-copy';
-    var info = copyLabel + ' | ' + ip + ' | ' + new Date().toISOString().slice(0,19);
     var wms = document.getElementById('wm-s');
-    if (wms) {
-        wms.textContent = info + '\\n' + info + '\\n' + info;
-        wms.style.display = 'flex';
-    }
     var wmd = document.getElementById('wm-d');
-    if (wmd) {
-        wmd.textContent = copyLabel + '\\n' + window.location.hostname;
-        wmd.style.display = 'block';
-        function mv() { wmd.style.left = (5+Math.random()*75)+'vw'; wmd.style.top = (5+Math.random()*85)+'vh'; }
-        mv(); setInterval(mv, 30000);
+    if (!wms || !wmd) return;
+    if (window.VF_WATERMARK_TIMER) clearInterval(window.VF_WATERMARK_TIMER);
+    if (window.VF_WATERMARK_MOVE_TIMER) clearInterval(window.VF_WATERMARK_MOVE_TIMER);
+    var variants = [
+        function() { return copyLabel + ' | ' + ip + ' | ' + window.location.hostname; },
+        function() { return 'VERIFY FLUX COPY ' + copyLabel + ' | ' + new Date().toISOString().slice(0,19); },
+        function() { return copyLabel + ' | SESSION ' + ((window.VF_SESSION_ID || 'pending').slice(-8)); }
+    ];
+    var variantIndex = 0;
+    function renderWatermark() {
+        var stamp = variants[variantIndex % variants.length]();
+        wms.textContent = stamp + '\\n' + stamp + '\\n' + stamp;
+        wms.style.opacity = (0.014 + Math.random() * 0.012).toFixed(3);
+        wmd.textContent = copyLabel + '\\n' + new Date().toISOString().slice(0,19);
+        wmd.style.opacity = (0.022 + Math.random() * 0.016).toFixed(3);
+        variantIndex++;
     }
+    function moveDynamicWatermark() {
+        wmd.style.left = (8 + Math.random() * 76) + 'vw';
+        wmd.style.top = (8 + Math.random() * 76) + 'vh';
+    }
+    renderWatermark();
+    moveDynamicWatermark();
+    wms.style.display = 'flex';
+    wmd.style.display = 'block';
+    window.VF_WATERMARK_TIMER = setInterval(renderWatermark, 12000);
+    window.VF_WATERMARK_MOVE_TIMER = setInterval(moveDynamicWatermark, 18000);
 }
 
 // ── Session tracking ──────────────────────────────────────────────────────────
@@ -1152,6 +1168,7 @@ async function startSession() {
         if (!r.ok || !session.sessionID || !session.sessionToken) return;
         SESSION_ID = session.sessionID;
         SESSION_TOKEN = session.sessionToken;
+        window.VF_SESSION_ID = SESSION_ID;
         window.VF_COPY_ID = session.copyID || 'unassigned-copy';
         initWatermarks();
     } catch(e) {}
