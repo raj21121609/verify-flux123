@@ -6,6 +6,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { recordForensicEvent } from './forensics/events.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -41,6 +42,14 @@ export default async function handler(req, res) {
                 .eq('asset_id', assetID);
 
             if (error) console.error('Session update error:', error);
+            if (!error) {
+                recordForensicEvent({
+                    assetID,
+                    sessionID,
+                    eventType: 'session_heartbeat',
+                    metadata: { checkpoint: Math.max(0, parseInt(checkpoint) || 0) }
+                }).catch(err => console.error('Forensic heartbeat error:', err));
+            }
             return res.status(200).json({ ok: true });
 
         } else {
@@ -63,11 +72,28 @@ export default async function handler(req, res) {
                 return res.status(500).json({ error: 'Failed to create session' });
             }
 
+            const copyID = createCopyID(assetID, data.id);
+            const watermark = createWatermarkEnvelope(assetID, data.id);
+            recordForensicEvent({
+                assetID,
+                sessionID: data.id,
+                copyID,
+                eventType: 'session_started',
+                metadata: { viewerURL: viewerURL || '' }
+            }).catch(err => console.error('Forensic session-start error:', err));
+            recordForensicEvent({
+                assetID,
+                sessionID: data.id,
+                copyID,
+                eventType: 'watermark_issued',
+                metadata: { watermarkVersion: watermark.watermarkVersion }
+            }).catch(err => console.error('Forensic watermark-issue error:', err));
+
             return res.status(200).json({
                 sessionID: data.id,
                 sessionToken: createSessionToken(assetID, data.id),
-                copyID: createCopyID(assetID, data.id),
-                watermark: createWatermarkEnvelope(assetID, data.id)
+                copyID,
+                watermark
             });
         }
 

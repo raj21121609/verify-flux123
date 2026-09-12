@@ -189,3 +189,14 @@ Phase 0 is complete when:
 - The DRM invariants above are treated as release gates.
 - Phase 1 can begin with authenticated playback/session tokens and server-side authorization checks.
 
+## 10. Phase 6 event ledger
+
+The Phase 6 migration is available at
+`supabase/migrations/202609120001_forensic_events.sql`. Apply it through the
+Supabase SQL editor or the project's migration runner before enabling forensic
+event collection in production.
+
+The current server integration records session starts, heartbeat activity,
+watermark issuance, and successfully verified watermark envelopes. Event writes
+are best-effort: a forensic storage failure is logged but cannot block DRM
+playback, kill-switch behavior, or asset decryption.
