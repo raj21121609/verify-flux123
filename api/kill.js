@@ -3,7 +3,7 @@
 // Body: { assetID, ownerEmail }
 // Marks an asset as killed (revokes all future playback)
 import { createClient } from '@supabase/supabase-js';
-import { requireOwner } from './auth.js';
+import { requireOwner } from '../lib/auth.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 

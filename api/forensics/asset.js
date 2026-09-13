@@ -2,7 +2,7 @@
 // Owner-authorized forensic evidence timeline for one protected asset.
 
 import { createClient } from '@supabase/supabase-js';
-import { requireOwner } from '../auth.js';
+import { requireOwner } from '../../lib/auth.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 

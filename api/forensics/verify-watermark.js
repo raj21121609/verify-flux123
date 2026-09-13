@@ -3,8 +3,8 @@
 // segment keys, session tokens, or anything that can authorize playback.
 
 import crypto from 'crypto';
-import { recordForensicEvent } from './events.js';
-import { detectWatermarkVerificationAnomalies } from './anomalies.js';
+import { recordForensicEvent } from '../../lib/forensicEvents.js';
+import { detectWatermarkVerificationAnomalies } from '../../lib/forensicAnomalies.js';
 
 export default async function handler(req, res) {
     res.setHeader('Access-Control-Allow-Origin', '*');

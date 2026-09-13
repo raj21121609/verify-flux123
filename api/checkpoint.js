@@ -6,8 +6,8 @@
 
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
-import { recordForensicEvent } from './forensics/events.js';
-import { detectSessionStartAnomalies } from './forensics/anomalies.js';
+import { recordForensicEvent } from '../lib/forensicEvents.js';
+import { detectSessionStartAnomalies } from '../lib/forensicAnomalies.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
