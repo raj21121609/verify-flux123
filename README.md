@@ -37,7 +37,7 @@
 
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Tech Stack Info
 
 - **Frontend**: React 18, Vite, React Router v7, Framer Motion
 - **Auth**: Firebase Authentication (Google)
