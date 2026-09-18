@@ -121,28 +121,6 @@ export default function AppShell() {
       ),
     },
     {
-      id: 'security',
-      path: '/app/security',
-      label: 'Security',
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="12" cy="12" r="10" />
-          <path d="m4.93 4.93 14.14 14.14" />
-        </svg>
-      ),
-    },
-    {
-      id: 'api',
-      path: '/app/api',
-      label: 'Developer API',
-      icon: (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <polyline points="16 18 22 12 16 6" />
-          <polyline points="8 6 2 12 8 18" />
-        </svg>
-      ),
-    },
-    {
       id: 'settings',
       path: '/app/settings',
       label: 'Settings & Billing',
@@ -622,7 +600,6 @@ export default function AppShell() {
               {[
                 { title: 'Video Library', subtitle: 'View all your protected videos', path: '/app/videos' },
                 { title: 'Studio', subtitle: 'Upload and protect a video', path: '/app/studio' },
-                { title: 'Security Status', subtitle: 'Check protection status and settings', path: '/app/security' },
                 { title: 'Allowed Domains', subtitle: 'Manage allowed websites', path: '/app/domains' },
                 { title: 'Analytics', subtitle: 'Watch time and view stats', path: '/app/analytics' },
               ]

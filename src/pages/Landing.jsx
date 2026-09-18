@@ -12,7 +12,6 @@ export default function Landing() {
 
   const [activeFaq, setActiveFaq] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly');
-  const [resourcesOpen, setResourcesOpen] = useState(false);
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
@@ -139,72 +138,6 @@ export default function Landing() {
             >
               Pricing
             </button>
-
-            {/* Resources Dropdown */}
-            <div style={{ position: 'relative' }}>
-              <button
-                onClick={() => setResourcesOpen(!resourcesOpen)}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#4B5563',
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <span>Resources</span>
-                <span style={{ fontSize: '10px', color: '#9CA3AF' }}>⌵</span>
-              </button>
-
-              {resourcesOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 12px)',
-                    left: 0,
-                    width: '200px',
-                    background: '#FFFFFF',
-                    borderRadius: '12px',
-                    border: '1px solid #E5E7EB',
-                    boxShadow: '0 12px 30px -8px rgba(0,0,0,0.1)',
-                    padding: '8px',
-                    zIndex: 60,
-                  }}
-                >
-                  <Link
-                    to="/app/docs"
-                    onClick={() => setResourcesOpen(false)}
-                    style={{ display: 'block', padding: '8px 12px', fontSize: '13px', color: '#374151', textDecoration: 'none', borderRadius: '6px' }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                  >
-                    API Documentation
-                  </Link>
-                  <Link
-                    to="/app/whitepaper"
-                    onClick={() => setResourcesOpen(false)}
-                    style={{ display: 'block', padding: '8px 12px', fontSize: '13px', color: '#374151', textDecoration: 'none', borderRadius: '6px' }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                  >
-                    Cryptography Spec
-                  </Link>
-                  <Link
-                    to="/login"
-                    onClick={() => setResourcesOpen(false)}
-                    style={{ display: 'block', padding: '8px 12px', fontSize: '13px', color: '#374151', textDecoration: 'none', borderRadius: '6px' }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = '#F3F4F6')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                  >
-                    SDK Downloads
-                  </Link>
-                </div>
-              )}
-            </div>
           </nav>
 
           {/* Right Action Buttons */}

@@ -218,13 +218,25 @@ export default function AuroraGlowButton({
             transform: rotate(360deg);
           }
         }
+        @keyframes vf-aurora-halo-pulse {
+          0%, 100% {
+            opacity: 0.52;
+            filter: blur(8px);
+            transform: scale(1);
+          }
+          50% {
+            opacity: 0.78;
+            filter: blur(11px);
+            transform: scale(1.02);
+          }
+        }
         .vf-aurora-rotator {
           animation: vf-aurora-spin 5.5s linear infinite;
           will-change: transform;
         }
         .vf-aurora-halo {
-          animation: vf-aurora-spin 7s linear infinite;
-          will-change: transform;
+          animation: vf-aurora-halo-pulse 3s ease-in-out infinite;
+          will-change: transform, opacity, filter;
         }
         @media (prefers-reduced-motion: reduce) {
           .vf-aurora-rotator,
