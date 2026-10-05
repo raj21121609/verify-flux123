@@ -172,6 +172,20 @@ export default function VerifyFluxStudio() {
       const idToken = await user?.getIdToken?.(/* forceRefresh */ true);
       if (!idToken) throw new Error('A verified Firebase session is required to save an asset.');
 
+      // ── Token diagnostics (safe to log — only metadata, no secrets) ──
+      try {
+        const parts = idToken.split('.');
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1]));
+          const now = Math.floor(Date.now() / 1000);
+          console.log('[Auth Debug] Token aud:', payload.aud);
+          console.log('[Auth Debug] Token iss:', payload.iss);
+          console.log('[Auth Debug] Token exp:', payload.exp, '| now:', now, '| remaining:', payload.exp - now, 's');
+          console.log('[Auth Debug] Token email:', payload.email);
+          console.log('[Auth Debug] VAULT_URL:', VAULT_URL);
+        }
+      } catch (_) { /* ignore parse errors */ }
+
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
