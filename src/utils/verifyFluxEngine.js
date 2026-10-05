@@ -48,9 +48,24 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
+import { toBlobURL } from '@ffmpeg/util';
 // fetchFile removed — we use WORKERFS mount for zero-copy input instead
 
 let ffmpeg = new FFmpeg();
+
+const loadFFmpegInstance = async (inst) => {
+    if (inst.loaded) return;
+    try {
+        const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
+        await inst.load({
+            coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+            wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm')
+        });
+    } catch (e) {
+        console.warn('[Engine] toBlobURL failed, falling back to default inst.load():', e);
+        await inst.load();
+    }
+};
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SEGMENT_SIZE = 2 * 1024 * 1024; // 2MB per segment — good balance for MSE
@@ -342,7 +357,7 @@ const fetchTransportKey = async (assetID, vaultBaseUrl, ingestToken = null) => {
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export const processVerifyFluxVideo = async (file, onProgress) => {
-    if (!ffmpeg.loaded) await ffmpeg.load();
+    if (!ffmpeg.loaded) await loadFFmpegInstance(ffmpeg);
 
     // Progress layout (0-90%, caller handles 90-100%):
     //   Each window gets an equal share of the 0-90% range.
@@ -461,7 +476,7 @@ export const processVerifyFluxVideo = async (file, onProgress) => {
             ffmpeg.off('progress', progressHandler);
             await ffmpeg.terminate();
             ffmpeg = new FFmpeg();
-            await ffmpeg.load();
+            await loadFFmpegInstance(ffmpeg);
             ffmpeg.on('log', logHandler);
             ffmpeg.on('progress', progressHandler);
             await ffmpeg.createDir('/input');
@@ -702,7 +717,12 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
         }
         #player-container.idle { cursor: none; }
         #player {
-            width: 100%; height: 100%; object-fit: contain; background: #000; display: block;
+            position: absolute; width: 100%; height: 100%; object-fit: contain; background: #000;
+            display: block; opacity: 0; pointer-events: none; z-index: 1;
+        }
+        #vf-compositor-canvas {
+            position: absolute; width: 100%; height: 100%; object-fit: contain; background: #000;
+            display: block; z-index: 2;
         }
 
         /* YouTube Big Center Play Button */
@@ -881,11 +901,29 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
             opacity: .018; color: #fff; font-size: 1.1vw; font-weight: bold;
             font-family: monospace; user-select: none; transition: top 2s ease, left 2s ease;
         }
+
+        /* Capture Guard Overlay */
+        #capture-guard-overlay {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            background: #000000; color: #ffffff; display: none; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 25; text-align: center;
+            padding: 24px; user-select: none; -webkit-user-select: none;
+        }
+        .cg-shield-icon {
+            width: 56px; height: 56px; border-radius: 50%;
+            background: rgba(239, 68, 68, 0.15); display: flex; align-items: center;
+            justify-content: center; margin-bottom: 16px; border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+        .cg-shield-icon svg { width: 28px; height: 28px; stroke: #ef4444; }
+        .cg-title { font-size: 19px; font-weight: 600; margin-bottom: 8px; color: #f1f1f1; }
+        .cg-desc { font-size: 14px; color: #aaaaaa; max-width: 440px; line-height: 1.5; margin-bottom: 12px; }
+        .cg-hint { font-size: 12px; color: #666666; }
     </style>
 </head>
 <body>
     <div id="player-container">
         <video id="player" playsinline disableRemotePlayback></video>
+        <canvas id="vf-compositor-canvas"></canvas>
 
         <!-- Top Title Bar -->
         <div class="yt-title-bar" id="title-bar">
@@ -959,6 +997,25 @@ function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
             <button class="yt-retry-btn" id="retry-btn">Try again</button>
         </div>
 
+        <!-- Capture Guard Overlay -->
+        <div id="capture-guard-overlay" role="alert" aria-live="assertive">
+            <div class="cg-shield-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"></rect>
+                    <line x1="7" y1="2" x2="7" y2="22"></line>
+                    <line x1="17" y1="2" x2="17" y2="22"></line>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <line x1="2" y1="7" x2="7" y2="7"></line>
+                    <line x1="2" y1="17" x2="7" y2="17"></line>
+                    <line x1="17" y1="17" x2="22" y2="17"></line>
+                    <line x1="17" y1="7" x2="22" y2="7"></line>
+                </svg>
+            </div>
+            <div class="cg-title" id="cg-title">Playback Unavailable</div>
+            <div class="cg-desc" id="cg-desc">Playback is unavailable while screen capture is active.</div>
+            <div class="cg-hint">Please stop screen recording or display sharing to continue.</div>
+        </div>
+
         <!-- Watermarks -->
         <div id="wm-s"></div>
         <div id="wm-d"></div>
@@ -983,6 +1040,7 @@ var BRICK_URL = new URL(BRICK_FILE, location.href).href;
 // ── DOM References ──
 var playerContainer  = document.getElementById('player-container');
 var player           = document.getElementById('player');
+var compositorCanvas = document.getElementById('vf-compositor-canvas');
 var centerPlayBtn    = document.getElementById('center-play-btn');
 var bufferSpinner    = document.getElementById('buffer-spinner');
 var actionRipple     = document.getElementById('action-ripple');
@@ -1170,6 +1228,7 @@ async function startSession() {
         SESSION_TOKEN = session.sessionToken;
         window.VF_SESSION_ID = SESSION_ID;
         window.VF_COPY_ID = session.copyID || 'unassigned-copy';
+        if (forensicWatermark) forensicWatermark.setCopyId(window.VF_COPY_ID);
         initWatermarks();
     } catch(e) {}
 }
@@ -1221,6 +1280,8 @@ function showError(title, desc, allowRetry) {
     var wmd = document.getElementById('wm-d');
     if (wms) wms.style.display = 'none';
     if (wmd) wmd.style.display = 'none';
+    if (compositorCanvas) compositorCanvas.style.display = 'none';
+    if (forensicWatermark) forensicWatermark.pause();
 
     errorTitle.textContent = title || 'Video unavailable';
     errorDesc.textContent = desc || 'An error occurred while loading this video.';
@@ -1249,6 +1310,10 @@ var isInitializing = false;
 var isInitialized  = false;
 
 async function initPlayback() {
+    if (captureState === 'CAPTURE_ACTIVE') {
+        try { player.pause(); } catch(e) {}
+        return;
+    }
     if (isInitializing || isInitialized) return;
     isInitializing = true;
     errorScreen.style.display = 'none';
@@ -1309,6 +1374,7 @@ async function initPlayback() {
         isInitializing = false;
 
         player.play().catch(function(){});
+        if (forensicWatermark) forensicWatermark.start();
         await startSession();
         setInterval(function() { if (!player.paused) pingSession(Math.floor(player.currentTime)); }, 15000);
         startKillPoll(player);
@@ -1374,15 +1440,21 @@ async function initPlayback() {
 
 // ── Play/Pause Toggle ─────────────────────────────────────────────────────────
 function togglePlay() {
+    if (captureState === 'CAPTURE_ACTIVE') {
+        try { player.pause(); } catch(e) {}
+        return;
+    }
     if (!isInitialized) {
         initPlayback();
         return;
     }
     if (player.paused || player.ended) {
         player.play().catch(function(){});
+        if (forensicWatermark) forensicWatermark.resume();
         flashRipple(true);
     } else {
         player.pause();
+        if (forensicWatermark) forensicWatermark.pause();
         flashRipple(false);
     }
 }
@@ -1411,9 +1483,25 @@ function updateFullscreenIcon() {
             ? '<path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-14v3h3v2h-5V5h-2z"/>'
             : '<path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>';
     }
+    if (forensicWatermark) {
+        forensicWatermark.updateDimensions();
+        forensicWatermark.renderFrame();
+    }
 }
 document.addEventListener('fullscreenchange', updateFullscreenIcon);
 document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+window.addEventListener('resize', function() {
+    if (forensicWatermark) {
+        forensicWatermark.updateDimensions();
+        forensicWatermark.renderFrame();
+    }
+});
+window.addEventListener('orientationchange', function() {
+    if (forensicWatermark) {
+        forensicWatermark.updateDimensions();
+        forensicWatermark.renderFrame();
+    }
+});
 
 // ── Volume Controls ───────────────────────────────────────────────────────────
 function updateVolumeUI() {
@@ -1585,6 +1673,493 @@ window.addEventListener('keydown', function(e) {
         updateVolumeUI();
     }
 });
+// ── Capture Guard Layer ───────────────────────────────────────────────────────
+var isDevEnvironment = (function() {
+    try {
+        var h = window.location.hostname;
+        return h === 'localhost' || h === '127.0.0.1' || window.location.search.indexOf('vf_capture_demo=1') !== -1;
+    } catch(e) { return false; }
+})();
+
+var captureState = 'NORMAL';
+var captureOverlay = document.getElementById('capture-guard-overlay');
+var cgDesc = document.getElementById('cg-desc');
+var activeCaptureSignals = {};
+var captureDebounceTimer = null;
+var forensicCaptureSentForEpisode = false;
+
+function setCaptureState(newState, details) {
+    if (captureState === newState) return;
+    captureState = newState;
+    window.VF_CAPTURE_STATE = newState;
+
+    if (newState === 'CAPTURE_ACTIVE') {
+        // 1. Immediately pause video
+        try { player.pause(); } catch(e) {}
+        // 2. Hide/blank video rendering surface and canvas
+        player.style.opacity = '0';
+        player.style.visibility = 'hidden';
+        if (forensicWatermark) {
+            forensicWatermark.pause();
+            forensicWatermark.blank();
+        }
+        if (compositorCanvas) compositorCanvas.style.visibility = 'hidden';
+        bufferSpinner.style.display = 'none';
+        centerPlayBtn.style.display = 'none';
+        // 3. Display user warning overlay
+        if (details && details.message && cgDesc) cgDesc.textContent = details.message;
+        if (captureOverlay) captureOverlay.style.display = 'flex';
+
+        // 4. Send forensic event exactly once per capture episode
+        if (!forensicCaptureSentForEpisode) {
+            forensicCaptureSentForEpisode = true;
+            reportCaptureForensicEvent(details || {});
+        }
+    } else if (newState === 'CAPTURE_CLEARED') {
+        // Remove overlay, restore canvas surface, but keep safely paused
+        if (captureOverlay) captureOverlay.style.display = 'none';
+        if (compositorCanvas) {
+            compositorCanvas.style.visibility = 'visible';
+            if (forensicWatermark) forensicWatermark.renderFrame();
+        }
+        player.style.visibility = 'visible';
+        try { player.pause(); } catch(e) {}
+        forensicCaptureSentForEpisode = false;
+        if (!isInitialized) {
+            centerPlayBtn.style.display = 'flex';
+        }
+    } else if (newState === 'NORMAL') {
+        if (captureOverlay) captureOverlay.style.display = 'none';
+        if (compositorCanvas) {
+            compositorCanvas.style.visibility = 'visible';
+            if (forensicWatermark && !player.paused) forensicWatermark.resume();
+        }
+        player.style.visibility = 'visible';
+        forensicCaptureSentForEpisode = false;
+    }
+}
+
+async function reportCaptureForensicEvent(details) {
+    try {
+        var body = {
+            assetID: ASSET_ID,
+            sessionID: SESSION_ID,
+            sessionToken: SESSION_TOKEN,
+            checkpoint: player ? Math.floor(player.currentTime || 0) : 0,
+            viewerURL: window.location.href,
+            captureEvent: {
+                signal: details.signal || 'unknown_signal',
+                riskScore: 80,
+                metadata: {
+                    rule: 'screen_capture_detected',
+                    timestamp: new Date().toISOString(),
+                    details: details.metadata || {}
+                }
+            }
+        };
+        await fetch(VAULT_URL + '/api/checkpoint', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+    } catch(e) {
+        console.warn('Capture forensic report failed:', e);
+    }
+}
+
+function registerCaptureSignal(name, data) {
+    activeCaptureSignals[name] = data || true;
+    clearTimeout(captureDebounceTimer);
+    if (captureState === 'NORMAL') {
+        setCaptureState('CAPTURE_SUSPECTED', { signal: name, ...(data || {}) });
+    }
+    captureDebounceTimer = setTimeout(function() {
+        if (Object.keys(activeCaptureSignals).length > 0) {
+            setCaptureState('CAPTURE_ACTIVE', { signal: name, ...(data || {}) });
+        }
+    }, 150);
+}
+
+function unregisterCaptureSignal(name) {
+    delete activeCaptureSignals[name];
+    clearTimeout(captureDebounceTimer);
+    if (Object.keys(activeCaptureSignals).length === 0) {
+        captureDebounceTimer = setTimeout(function() {
+            if (Object.keys(activeCaptureSignals).length === 0) {
+                setCaptureState('CAPTURE_CLEARED', { clearedSignal: name });
+            }
+        }, 150);
+    }
+}
+
+function initCaptureGuard() {
+    // 1. getDisplayMedia monitoring in page context
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+        var origGDM = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getDisplayMedia = async function(constraints) {
+            var stream = await origGDM(constraints);
+            try {
+                var tracks = stream.getVideoTracks();
+                tracks.forEach(function(track) {
+                    registerCaptureSignal('display_media_stream', {
+                        trackLabel: track.label,
+                        displaySurface: (track.getSettings && track.getSettings().displaySurface) || 'unknown'
+                    });
+                    function onEnd() {
+                        track.removeEventListener('ended', onEnd);
+                        unregisterCaptureSignal('display_media_stream');
+                    }
+                    track.addEventListener('ended', onEnd);
+                });
+            } catch(e) {}
+            return stream;
+        };
+    }
+
+    // 2. Print / PDF rasterization
+    window.addEventListener('beforeprint', function() {
+        registerCaptureSignal('print_rasterization', {
+            message: 'Playback is unavailable while printing or saving as PDF.'
+        });
+    });
+    window.addEventListener('afterprint', function() {
+        unregisterCaptureSignal('print_rasterization');
+    });
+
+    // 3. Remote Playback / Casting
+    if (player && player.remote) {
+        try {
+            player.remote.addEventListener('connecting', function() {
+                registerCaptureSignal('remote_playback_cast', {
+                    message: 'Playback is unavailable while streaming to external displays.'
+                });
+            });
+            player.remote.addEventListener('connect', function() {
+                registerCaptureSignal('remote_playback_cast', {
+                    message: 'Playback is unavailable while streaming to external displays.'
+                });
+            });
+            player.remote.addEventListener('disconnect', function() {
+                unregisterCaptureSignal('remote_playback_cast');
+            });
+        } catch(e) {}
+    }
+
+    // 4. Enforce pause underneath overlay
+    player.addEventListener('play', function() {
+        if (captureState === 'CAPTURE_ACTIVE') {
+            try { player.pause(); } catch(e) {}
+        }
+    }, true);
+
+    // 5. Dev Test Trigger (only active in development environment)
+    if (isDevEnvironment) {
+        window.VF_TRIGGER_CAPTURE_TEST = function(active, reason) {
+            if (active) {
+                registerCaptureSignal('dev_simulation', {
+                    message: 'Playback is unavailable while screen capture is active. [DEMO MODE]',
+                    metadata: { reason: reason || 'manual_test_trigger' }
+                });
+            } else {
+                unregisterCaptureSignal('dev_simulation');
+            }
+        };
+    }
+}
+initCaptureGuard();
+
+// ── Forensic Watermark Compositor Layer (Architecture B) ──────────────────────
+var FORENSIC_WATERMARK_ENABLED = true;
+
+function initProductionForensicWatermark() {
+    var SYNC_WORD = 0xB44B;
+    var PAYLOAD_VERSION = 0x01;
+    var TOTAL_PAYLOAD_BITS = 144;
+    var GRID_COLS = 12;
+    var GRID_ROWS = 12;
+    var CELL_BLOCKS_X = 12;
+    var CELL_BLOCKS_Y = 8;
+    var TOTAL_CELL_BLOCKS = CELL_BLOCKS_X * CELL_BLOCKS_Y;
+    var STRENGTH_PRESETS = { '0': 0, 'low': 2, 'medium': 5, 'high': 10 };
+
+    var SPATIAL_REGIONS = [
+        { x0: 0.0,  x1: 0.5,  y0: 0.0,  y1: 0.5 },
+        { x0: 0.5,  x1: 1.0,  y0: 0.0,  y1: 0.5 },
+        { x0: 0.0,  x1: 0.5,  y0: 0.5,  y1: 1.0 },
+        { x0: 0.5,  x1: 1.0,  y0: 0.5,  y1: 1.0 },
+        { x0: 0.25, x1: 0.75, y0: 0.25, y1: 0.75 }
+    ];
+
+    var REGION_COPRIMES = [
+        { mult: 1,   offset: 0 },
+        { mult: 37,  offset: 13 },
+        { mult: 73,  offset: 47 },
+        { mult: 109, offset: 89 },
+        { mult: 53,  offset: 29 }
+    ];
+
+    var REGION_PERMUTATIONS = REGION_COPRIMES.map(function(c) {
+        var perm = new Uint8Array(TOTAL_PAYLOAD_BITS);
+        for (var i = 0; i < TOTAL_PAYLOAD_BITS; i++) {
+            perm[i] = (i * c.mult + c.offset) % TOTAL_PAYLOAD_BITS;
+        }
+        return perm;
+    });
+
+    function computeCRC16(dataBytes) {
+        var crc = 0xFFFF;
+        for (var i = 0; i < dataBytes.length; i++) {
+            crc ^= (dataBytes[i] << 8);
+            for (var j = 0; j < 8; j++) {
+                if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                else crc = (crc << 1) & 0xFFFF;
+            }
+        }
+        return crc;
+    }
+
+    function copyIdToBytes(copyId) {
+        var raw = (copyId && copyId.indexOf('vf-') === 0) ? copyId.slice(3) : (copyId || '');
+        if (raw.length !== 16) {
+            var pad = new Uint8Array(12);
+            return pad;
+        }
+        var b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4 !== 0) b64 += '=';
+        var bin = atob(b64);
+        var out = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    }
+
+    function encodePayloadToBits(copyId) {
+        var copyBytes = copyIdToBytes(copyId);
+        var crcInput = new Uint8Array(1 + copyBytes.length);
+        crcInput[0] = PAYLOAD_VERSION;
+        crcInput.set(copyBytes, 1);
+        var crc16 = computeCRC16(crcInput);
+
+        var payload = new Uint8Array(18);
+        payload[0] = (SYNC_WORD >> 8) & 0xFF;
+        payload[1] = SYNC_WORD & 0xFF;
+        payload[2] = PAYLOAD_VERSION;
+        payload.set(copyBytes, 3);
+        payload[15] = (crc16 >> 8) & 0xFF;
+        payload[16] = crc16 & 0xFF;
+        payload[17] = 0x00;
+
+        var bits = new Uint8Array(TOTAL_PAYLOAD_BITS);
+        var bitIdx = 0;
+        for (var i = 0; i < payload.length; i++) {
+            var byte = payload[i];
+            for (var b = 7; b >= 0; b--) {
+                bits[bitIdx++] = (byte >> b) & 1;
+            }
+        }
+        return bits;
+    }
+
+    function createPRNG(seed) {
+        var state = seed >>> 0;
+        return function() {
+            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+            return state / 4294967296;
+        };
+    }
+
+    function generateCellChip(cellIndex, width, height, regionIndex) {
+        var chip = new Int8Array(width * height);
+        var prng = createPRNG(((regionIndex || 0) * 10007 + cellIndex * 7919 + 104729) >>> 0);
+
+        var blockPolarities = new Int8Array(TOTAL_CELL_BLOCKS);
+        for (var i = 0; i < TOTAL_CELL_BLOCKS; i++) {
+            blockPolarities[i] = prng() > 0.5 ? 1 : -1;
+        }
+
+        var sum = 0;
+        for (var i = 0; i < TOTAL_CELL_BLOCKS; i++) sum += blockPolarities[i];
+        for (var i = 0; i < TOTAL_CELL_BLOCKS && sum !== 0; i++) {
+            if (sum > 0 && blockPolarities[i] === 1) { blockPolarities[i] = -1; sum -= 2; }
+            else if (sum < 0 && blockPolarities[i] === -1) { blockPolarities[i] = 1; sum += 2; }
+        }
+
+        for (var y = 0; y < height; y++) {
+            var by = Math.min(CELL_BLOCKS_Y - 1, Math.floor(y * CELL_BLOCKS_Y / height));
+            var rowOffset = by * CELL_BLOCKS_X;
+            for (var x = 0; x < width; x++) {
+                var bx = Math.min(CELL_BLOCKS_X - 1, Math.floor(x * CELL_BLOCKS_X / width));
+                chip[y * width + x] = blockPolarities[rowOffset + bx];
+            }
+        }
+        return chip;
+    }
+
+    function modulateWatermark(rgba, width, height, bits, strength) {
+        var alpha = typeof strength === 'string' ? (STRENGTH_PRESETS[strength] || 2) : (strength || 2);
+        if (alpha <= 0) return;
+
+        for (var r = 0; r < SPATIAL_REGIONS.length; r++) {
+            var reg = SPATIAL_REGIONS[r];
+            var perm = REGION_PERMUTATIONS[r];
+
+            var rx0 = Math.floor(reg.x0 * width);
+            var rx1 = Math.floor(reg.x1 * width);
+            var ry0 = Math.floor(reg.y0 * height);
+            var ry1 = Math.floor(reg.y1 * height);
+            var rw = rx1 - rx0;
+            var rh = ry1 - ry0;
+
+            var cellW = rw / GRID_COLS;
+            var cellH = rh / GRID_ROWS;
+            var regScale = r === 4 ? 0.707 : 1.0;
+
+            for (var gy = 0; gy < GRID_ROWS; gy++) {
+                var cy0 = Math.floor(ry0 + gy * cellH);
+                var cy1 = Math.floor(ry0 + (gy + 1) * cellH);
+                var cH = cy1 - cy0;
+
+                for (var gx = 0; gx < GRID_COLS; gx++) {
+                    var cx0 = Math.floor(rx0 + gx * cellW);
+                    var cx1 = Math.floor(rx0 + (gx + 1) * cellW);
+                    var cW = cx1 - cx0;
+
+                    var cellIdx = gy * GRID_COLS + gx;
+                    var bit = bits[perm[cellIdx]];
+                    var bitSign = bit === 1 ? 1 : -1;
+
+                    var chip = generateCellChip(cellIdx, cW, cH, r);
+
+                    for (var cy = 0; cy < cH; cy++) {
+                        var py = cy0 + cy;
+                        for (var cx = 0; cx < cW; cx++) {
+                            var px = cx0 + cx;
+                            var pixelIdx = (py * width + px) * 4;
+
+                            var inCenter = (px >= 0.25 * width && px < 0.75 * width && py >= 0.25 * height && py < 0.75 * height);
+                            var pixelScale = (r < 4 && inCenter) ? 0.707 : regScale;
+
+                            var chipVal = chip[cy * cW + cx];
+                            var delta = Math.round(alpha * pixelScale * bitSign * chipVal);
+
+                            rgba[pixelIdx]     = Math.max(0, Math.min(255, rgba[pixelIdx]     + delta));
+                            rgba[pixelIdx + 1] = Math.max(0, Math.min(255, rgba[pixelIdx + 1] + delta));
+                            rgba[pixelIdx + 2] = Math.max(0, Math.min(255, rgba[pixelIdx + 2] + delta));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!compositorCanvas || !compositorCanvas.getContext) {
+        // Fallback for browsers without canvas support
+        player.style.opacity = '1';
+        player.style.pointerEvents = 'auto';
+        return null;
+    }
+
+    var ctx = compositorCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+        player.style.opacity = '1';
+        player.style.pointerEvents = 'auto';
+        return null;
+    }
+
+    var currentCopyId = window.VF_COPY_ID || 'vf-unassigned';
+    var currentStrength = 'low';
+    var payloadBits = encodePayloadToBits(currentCopyId);
+    var isRunning = false;
+    var isPaused = true;
+    var callbackHandle = null;
+
+    function updateDimensions() {
+        if (!player || !compositorCanvas) return;
+        var vW = player.videoWidth || 1280;
+        var vH = player.videoHeight || 720;
+        if (vW > 0 && vH > 0 && (compositorCanvas.width !== vW || compositorCanvas.height !== vH)) {
+            compositorCanvas.width = vW;
+            compositorCanvas.height = vH;
+        }
+    }
+
+    function render() {
+        if (!isRunning || !ctx || !player || !compositorCanvas) return;
+        updateDimensions();
+        var width = compositorCanvas.width || 640;
+        var height = compositorCanvas.height || 360;
+
+        try {
+            ctx.drawImage(player, 0, 0, width, height);
+            if (FORENSIC_WATERMARK_ENABLED && currentStrength !== '0') {
+                var imgData = ctx.getImageData(0, 0, width, height);
+                modulateWatermark(imgData.data, width, height, payloadBits, currentStrength);
+                ctx.putImageData(imgData, 0, 0);
+            }
+        } catch(e) {}
+    }
+
+    function scheduleFrame() {
+        if (!isRunning || isPaused) return;
+        if (typeof player.requestVideoFrameCallback === 'function') {
+            callbackHandle = player.requestVideoFrameCallback(function() {
+                render();
+                scheduleFrame();
+            });
+        } else if (typeof requestAnimationFrame === 'function') {
+            callbackHandle = requestAnimationFrame(function() {
+                render();
+                scheduleFrame();
+            });
+        }
+    }
+
+    player.addEventListener('playing', function() {
+        isPaused = false;
+        scheduleFrame();
+    });
+    player.addEventListener('pause', function() {
+        isPaused = true;
+    });
+    player.addEventListener('seeked', function() {
+        render();
+    });
+    player.addEventListener('loadedmetadata', function() {
+        updateDimensions();
+        render();
+    });
+
+    return {
+        start: function() {
+            isRunning = true;
+            isPaused = player.paused;
+            updateDimensions();
+            render();
+            if (!isPaused) scheduleFrame();
+        },
+        pause: function() { isPaused = true; },
+        resume: function() {
+            isPaused = false;
+            scheduleFrame();
+        },
+        blank: function() {
+            if (!ctx || !compositorCanvas) return;
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, compositorCanvas.width || 640, compositorCanvas.height || 360);
+        },
+        renderFrame: function() { render(); },
+        updateDimensions: updateDimensions,
+        setCopyId: function(newId) {
+            currentCopyId = newId;
+            payloadBits = encodePayloadToBits(newId);
+        },
+        setStrength: function(newStrength) { currentStrength = newStrength; },
+        getMetrics: function() {
+            return { copyId: currentCopyId, strength: currentStrength, enabled: FORENSIC_WATERMARK_ENABLED };
+        }
+    };
+}
+
+var forensicWatermark = initProductionForensicWatermark();
 </script>
 </body>
 </html>`;

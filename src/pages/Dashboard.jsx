@@ -10,7 +10,7 @@ import Modal from '../components/ui/Modal';
 const VAULT_URL = (() => {
   if (import.meta.env.VITE_VAULT_URL) return import.meta.env.VITE_VAULT_URL;
   const h = window.location.hostname;
-  return h === 'localhost' || h === '127.0.0.1' ? 'http://localhost:3001' : window.location.origin;
+  return h === 'localhost' || h === '127.0.0.1' ? 'https://verify-flux.vercel.app' : window.location.origin;
 })();
 
 const fmt = (sec) => {

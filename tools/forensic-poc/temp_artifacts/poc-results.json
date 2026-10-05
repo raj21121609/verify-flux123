@@ -1,0 +1,147 @@
+{
+  "testCopyId": "vf-7xK9mP2qR4vL8tWs",
+  "benchmark": {
+    "resolution": "1280x720",
+    "fps": 30,
+    "durationSec": 3,
+    "avgFrameTimeMs": 22.62,
+    "maxFrameTimeMs": 99.36,
+    "estimatedFps": 44
+  },
+  "results": [
+    {
+      "variant": "Original (Clean Capture)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "10% Center Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.95,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "15% Center Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "20% Center Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "25% Center Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "20% Left Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "20% Right Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "20% Top Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "20% Bottom Crop",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Asymmetric Crop (15% Left, 10% Top)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Crop 15% + Resize to 480p",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.96,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Crop 15% + H.264 CRF 23",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Crop 15% + H.264 CRF 32",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "H.264 Moderate (CRF 23)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "H.264 Heavy (CRF 32)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "720p Resize (Scale cycle)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "480p Resize (Down & Up)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Brightness/Contrast (+15% B, +20% C)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.97,
+      "frames": 90,
+      "status": "PASS"
+    },
+    {
+      "variant": "Moderate Gaussian Blur (sigma=1.5)",
+      "copyId": "vf-7xK9mP2qR4vL8tWs",
+      "confidence": 0.98,
+      "frames": 90,
+      "status": "PASS"
+    }
+  ],
+  "falsePositiveRejected": true
+}

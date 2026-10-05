@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Flux - Forensic Watermark & Decoder POC</title>
+    <style>
+        :root {
+            --bg-primary: #0a0c10;
+            --bg-secondary: #121620;
+            --bg-card: #181e2b;
+            --text-primary: #f0f4f8;
+            --text-secondary: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --success: #10b981;
+            --danger: #ef4444;
+            --border: #283347;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        header {
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 { font-size: 22px; font-weight: 700; color: #fff; }
+        .tag {
+            font-size: 12px;
+            padding: 4px 10px;
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--accent);
+            border-radius: 12px;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+
+        .player-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        video { display: none; }
+
+        .player-bar {
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--bg-card);
+            border-top: 1px solid var(--border);
+        }
+
+        .ctrl-group { display: flex; gap: 10px; align-items: center; }
+
+        button {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        button:hover { background: var(--accent-hover); }
+        button.secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid var(--border);
+        }
+        button.secondary:hover { background: rgba(255, 255, 255, 0.15); }
+
+        .telemetry {
+            font-family: monospace;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .card h2 { font-size: 15px; font-weight: 600; color: #fff; }
+
+        label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+        input[type="text"], select {
+            width: 100%;
+            padding: 8px 12px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            color: #fff;
+            font-family: monospace;
+            font-size: 13px;
+        }
+        input[type="text"]:focus, select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .result-box {
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+            max-height: 220px;
+            overflow-y: auto;
+            color: #cbd5e1;
+        }
+
+        .badge-success { color: var(--success); font-weight: bold; }
+        .badge-fail { color: var(--danger); font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>Verify Flux — Forensic Watermark POC</h1>
+                <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+                    Architecture B: Playback-Time Compositing & Standalone Decoder Verification
+                </p>
+            </div>
+            <div class="tag">Isolated Lab Sandbox</div>
+        </header>
+
+        <div class="workspace">
+            <!-- Left: Video & Compositor Surface -->
+            <div class="player-card">
+                <div class="canvas-wrapper">
+                    <!-- Real visible rendering surface -->
+                    <canvas id="poc-canvas" width="1280" height="720"></canvas>
+                    <!-- Background source video element -->
+                    <video id="poc-video" playsinline loop muted></video>
+                </div>
+                <div class="player-bar">
+                    <div class="ctrl-group">
+                        <button id="btn-toggle">Play Demo</button>
+                        <button id="btn-source" class="secondary">Load Synthetic Loop</button>
+                    </div>
+                    <div class="telemetry" id="perf-telemetry">FPS: -- | Frame: -- ms</div>
+                </div>
+            </div>
+
+            <!-- Right: Config & Verification Panel -->
+            <div class="sidebar">
+                <div class="card">
+                    <h2>Compositor Settings</h2>
+                    <div>
+                        <label>Copy ID (Attribution Token):</label>
+                        <input type="text" id="input-copyid" value="vf-7xK9mP2qR4vL8tWs" maxlength="19">
+                    </div>
+                    <div>
+                        <label>Modulation Strength:</label>
+                        <select id="select-strength">
+                            <option value="0">0 (Watermark Disabled)</option>
+                            <option value="low">Low (Stealth - ~0.8%)</option>
+                            <option value="medium" selected>Medium (Standard - ~2.0%)</option>
+                            <option value="high">High (Robust - ~4.0%)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Record & Forensic Decode</h2>
+                    <p style="font-size: 12px; color: var(--text-secondary);">
+                        Records 3 seconds of the composited canvas output and passes frames to the forensic decoder.
+                    </p>
+                    <button id="btn-record">Capture & Decode (3s)</button>
+                    <div class="result-box" id="result-box">Ready for capture test.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { encodePayloadToBits, decodeBitsToPayload } from './payload.js';
+        import { createCompositor } from './compositor.js';
+        import { ForensicDecoder } from './decoder.js';
+
+        const canvas = document.getElementById('poc-canvas');
+        const video = document.getElementById('poc-video');
+        const btnToggle = document.getElementById('btn-toggle');
+        const btnSource = document.getElementById('btn-source');
+        const btnRecord = document.getElementById('btn-record');
+        const inputCopyId = document.getElementById('input-copyid');
+        const selectStrength = document.getElementById('select-strength');
+        const perfTelemetry = document.getElementById('perf-telemetry');
+        const resultBox = document.getElementById('result-box');
+
+        // Create standalone compositor
+        const compositor = createCompositor({
+            videoElement: video,
+            canvasElement: canvas,
+            copyId: inputCopyId.value,
+            strength: selectStrength.value
+        });
+
+        inputCopyId.addEventListener('input', () => compositor.setCopyId(inputCopyId.value));
+        selectStrength.addEventListener('change', () => compositor.setStrength(selectStrength.value));
+
+        // Synthetic animated video generator (fallback if no MP4 loaded)
+        let isSynthetic = true;
+        let syntheticAngle = 0;
+        const synthCanvas = document.createElement('canvas');
+        synthCanvas.width = 1280;
+        synthCanvas.height = 720;
+        const sctx = synthCanvas.getContext('2d');
+
+        function drawSyntheticFrame() {
+            syntheticAngle += 0.03;
+            sctx.fillStyle = '#1e293b';
+            sctx.fillRect(0, 0, 1280, 720);
+
+            // Animated gradients and shapes
+            for (let i = 0; i < 5; i++) {
+                const cx = 640 + Math.sin(syntheticAngle + i) * 350;
+                const cy = 360 + Math.cos(syntheticAngle * 1.5 + i) * 200;
+                const grad = sctx.createRadialGradient(cx, cy, 10, cx, cy, 260);
+                grad.addColorStop(0, `hsla(${(syntheticAngle * 25 + i * 60) % 360}, 75%, 60%, 0.8)`);
+                grad.addColorStop(1, 'transparent');
+                sctx.fillStyle = grad;
+                sctx.beginPath();
+                sctx.arc(cx, cy, 260, 0, Math.PI * 2);
+                sctx.fill();
+            }
+
+            sctx.fillStyle = '#ffffff';
+            sctx.font = 'bold 36px sans-serif';
+            sctx.fillText('VERIFY FLUX TEST PATTERN', 380, 365);
+        }
+
+        // Main animation loop
+        let isPlaying = false;
+        function renderLoop() {
+            if (!isPlaying) return;
+
+            if (isSynthetic) {
+                drawSyntheticFrame();
+                const metrics = compositor.renderFrame(synthCanvas);
+                perfTelemetry.textContent = `FPS: ${metrics.fps} | Frame: ${metrics.frameTimeMs} ms | Avg: ${metrics.avgFrameTimeMs} ms`;
+            } else {
+                const metrics = compositor.renderFrame(video);
+                perfTelemetry.textContent = `FPS: ${metrics.fps} | Frame: ${metrics.frameTimeMs} ms | Avg: ${metrics.avgFrameTimeMs} ms`;
+            }
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        btnToggle.addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            btnToggle.textContent = isPlaying ? 'Pause Demo' : 'Play Demo';
+            if (isPlaying) renderLoop();
+        });
+
+        // Start synthetic playback automatically
+        isPlaying = true;
+        btnToggle.textContent = 'Pause Demo';
+        renderLoop();
+
+        // ── Real-Time Recording & Decoding Test ─────────────────────────────
+        btnRecord.addEventListener('click', async () => {
+            btnRecord.disabled = true;
+            resultBox.textContent = 'Recording 3 seconds of composited canvas stream...';
+
+            const decoder = new ForensicDecoder();
+            const recordFrames = [];
+            const durationMs = 3000;
+            const startTime = performance.now();
+
+            const sampler = setInterval(() => {
+                const ctx = canvas.getContext('2d');
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                decoder.processFrame(imgData.data, canvas.width, canvas.height);
+            }, 33); // ~30 fps sampling
+
+            setTimeout(() => {
+                clearInterval(sampler);
+                const report = decoder.finalize();
+
+                const isSuccess = report.detected && report.copyId === inputCopyId.value;
+                resultBox.innerHTML = `DECODER VERIFICATION RESULT:\n` +
+                    `-------------------------------------\n` +
+                    `Status           : ${isSuccess ? '<span class="badge-success">PASS (VERIFIED)</span>' : '<span class="badge-fail">FAIL</span>'}\n` +
+                    `Detected         : ${report.detected}\n` +
+                    `Recovered Copy ID: ${report.copyId || 'None'}\n` +
+                    `Target Copy ID   : ${inputCopyId.value}\n` +
+                    `Confidence Score : ${(report.confidence * 100).toFixed(1)}%\n` +
+                    `Frames Analyzed  : ${report.framesAnalyzed}\n` +
+                    `Sync Word Match  : ${report.syncMatch}\n` +
+                    `CRC-16 Verified  : ${report.crcMatch}\n` +
+                    `Error Details    : ${report.error || 'None'}\n`;
+
+                btnRecord.disabled = false;
+            }, durationMs);
+        });
+    </script>
+</body>
+</html>

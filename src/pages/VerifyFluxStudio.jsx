@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 const VAULT_URL = (() => {
   if (import.meta.env.VITE_VAULT_URL) return import.meta.env.VITE_VAULT_URL;
   const h = window.location.hostname;
-  return h === 'localhost' || h === '127.0.0.1' ? 'http://localhost:3001' : window.location.origin;
+  return h === 'localhost' || h === '127.0.0.1' ? 'https://verify-flux.vercel.app' : window.location.origin;
 })();
 
 function Panel({ children, className = "", style = {} }) {
@@ -168,7 +168,8 @@ export default function VerifyFluxStudio() {
       setProgress({ pct: 90, label: 'Saving security rules…' });
       addTerminalLog('Applying domain restrictions to vault...', 'system');
 
-      const idToken = await user?.getIdToken?.();
+      // Force-refresh the token so it's never stale after a long encryption
+      const idToken = await user?.getIdToken?.(/* forceRefresh */ true);
       if (!idToken) throw new Error('A verified Firebase session is required to save an asset.');
 
       const saveRes = await fetch(`${VAULT_URL}/api/save`, {

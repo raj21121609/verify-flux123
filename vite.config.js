@@ -11,7 +11,12 @@ function conditionalCoepPlugin() {
       server.middlewares.use((req, res, next) => {
         const url = req.url || '';
         // Only apply isolation headers on studio page loads
-        if (url === '/app/studio' || url === '/app/studio/' || url === '/app' || url === '/app/') {
+        if (
+          url === '/app/studio' || url === '/app/studio/' ||
+          url === '/app' || url === '/app/' ||
+          url === '/studio' || url === '/studio/' ||
+          url.startsWith('/studio')
+        ) {
           res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
           res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
         }

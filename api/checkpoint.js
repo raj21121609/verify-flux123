@@ -20,13 +20,34 @@ export default async function handler(req, res) {
     if (req.method !== 'POST')   return res.status(405).end();
 
     try {
-        const { assetID, sessionID, sessionToken, checkpoint, viewerURL } = req.body || {};
+        const { assetID, sessionID, sessionToken, checkpoint, viewerURL, captureEvent } = req.body || {};
 
         if (!assetID) return res.status(400).json({ error: 'Missing assetID' });
         if (!process.env.SEGMENT_MASTER_KEY) return res.status(500).json({ error: 'Server configuration error' });
 
         const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
         const ua = req.headers['user-agent'] || '';
+
+        // Handle capture guard forensic notification before session creation
+        if (!sessionID && captureEvent) {
+            const signal = captureEvent.signal || 'unknown_signal';
+            const riskScore = Number.isInteger(captureEvent.riskScore) ? captureEvent.riskScore : 80;
+            recordForensicEvent({
+                assetID,
+                sessionID: null,
+                copyID: null,
+                eventType: 'suspicious_behavior',
+                riskScore,
+                metadata: {
+                    rule: 'screen_capture_detected',
+                    signal,
+                    viewerURL: viewerURL || '',
+                    viewer_ip: ip,
+                    ...(captureEvent.metadata || {})
+                }
+            }).catch(err => console.error('Forensic pre-session capture error:', err));
+            return res.status(200).json({ ok: true, recorded: 'capture_detected_presession' });
+        }
 
         if (sessionID) {
             const token = verifySessionToken(sessionToken, assetID, sessionID);
@@ -40,6 +61,26 @@ export default async function handler(req, res) {
                 .maybeSingle();
             if (revocationError) console.error('Copy revocation check failed:', revocationError.message);
             if (revokedCopy) return res.status(403).json({ error: 'This playback copy has been revoked' });
+
+            // Handle capture guard forensic event during active session
+            if (captureEvent) {
+                const signal = captureEvent.signal || 'unknown_signal';
+                const riskScore = Number.isInteger(captureEvent.riskScore) ? captureEvent.riskScore : 80;
+                recordForensicEvent({
+                    assetID,
+                    sessionID,
+                    copyID,
+                    eventType: 'suspicious_behavior',
+                    riskScore,
+                    metadata: {
+                        rule: 'screen_capture_detected',
+                        signal,
+                        checkpoint: Math.max(0, parseInt(checkpoint) || 0),
+                        ...(captureEvent.metadata || {})
+                    }
+                }).catch(err => console.error('Forensic capture event error:', err));
+                return res.status(200).json({ ok: true, recorded: 'capture_detected' });
+            }
 
             // Heartbeat ping — update existing session
             const { error } = await supabase
