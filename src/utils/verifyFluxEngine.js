@@ -56,11 +56,25 @@ let ffmpeg = new FFmpeg();
 const loadFFmpegInstance = async (inst) => {
     if (inst.loaded) return;
     try {
+        const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : '';
+        if (origin) {
+            try {
+                await inst.load({
+                    coreURL: await toBlobURL(`${origin}/ffmpeg/ffmpeg-core.js`, 'text/javascript'),
+                    wasmURL: await toBlobURL(`${origin}/ffmpeg/ffmpeg-core.wasm`, 'application/wasm')
+                });
+                console.log('[Engine] Loaded FFmpeg core from local assets');
+                return;
+            } catch (localErr) {
+                console.warn('[Engine] Local FFmpeg core load failed, falling back to CDN:', localErr);
+            }
+        }
         const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
         await inst.load({
             coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
             wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm')
         });
+        console.log('[Engine] Loaded FFmpeg core from CDN');
     } catch (e) {
         console.warn('[Engine] toBlobURL failed, falling back to default inst.load():', e);
         await inst.load();

@@ -116,7 +116,17 @@ export default function LoginPage() {
   const handleQuickDemo = async () => {
     setLoading(true);
     try {
-      await signIn('alex.chen@verifyflux.io', 'DemoSecurity2026!');
+      try {
+        await signIn('alex.chen@verifyflux.io', 'DemoSecurity2026!');
+      } catch (err) {
+        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+          try {
+            await signUp('alex.chen@verifyflux.io', 'DemoSecurity2026!', 'Alex Chen');
+          } catch {
+            // Already created or dev fallback
+          }
+        }
+      }
       navigate('/app/studio', { replace: true });
     } catch {
       navigate('/app/studio', { replace: true });

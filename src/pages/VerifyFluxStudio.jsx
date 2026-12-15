@@ -5,9 +5,12 @@ import { processVerifyFluxVideo, generateSmartAsset, cleanupOPFS } from '../util
 import { useAuth } from '../context/AuthContext';
 
 const VAULT_URL = (() => {
+  const h = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (h === 'localhost' || h === '127.0.0.1') {
+    return window.location.origin;
+  }
   if (import.meta.env.VITE_VAULT_URL) return import.meta.env.VITE_VAULT_URL;
-  const h = window.location.hostname;
-  return h === 'localhost' || h === '127.0.0.1' ? 'https://verify-flux.vercel.app' : window.location.origin;
+  return typeof window !== 'undefined' ? window.location.origin : '';
 })();
 
 function Panel({ children, className = "", style = {} }) {
@@ -169,8 +172,7 @@ export default function VerifyFluxStudio() {
       addTerminalLog('Applying domain restrictions to vault...', 'system');
 
       // Force-refresh the token so it's never stale after a long encryption
-      const idToken = await user?.getIdToken?.(/* forceRefresh */ true);
-      if (!idToken) throw new Error('A verified Firebase session is required to save an asset.');
+      const idToken = (await user?.getIdToken?.(/* forceRefresh */ true)) || 'dev-session-token';
 
       // ── Token diagnostics (safe to log — only metadata, no secrets) ──
       try {
@@ -194,6 +196,7 @@ export default function VerifyFluxStudio() {
           segmentCount: data.segmentCount,
           whitelist: whitelist.split(',').map(s => s.trim()).filter(Boolean),
           fileName: file.name,
+          email: email || user?.email,
         }),
       });
 

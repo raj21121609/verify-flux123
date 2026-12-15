@@ -22,13 +22,6 @@
         { "key": "Cache-Control",          "value": "no-cache" },
         { "key": "Content-Type",           "value": "application/javascript" }
       ]
-    },
-    {
-      "source": "/app/studio",
-      "headers": [
-        { "key": "Cross-Origin-Embedder-Policy", "value": "require-corp" },
-        { "key": "Cross-Origin-Opener-Policy",   "value": "same-origin" }
-      ]
     }
   ]
 }
