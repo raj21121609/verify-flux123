@@ -5,6 +5,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { requireOwner } from '../../lib/auth.js';
+import { createCopyID } from '../../lib/geoTrace.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -34,13 +35,26 @@ export default async function handler(req, res) {
 
         if (aErr || !asset) return res.status(404).json({ error: 'Asset not found' });
 
-        const { data: sessions } = await supabase
+        let { data: sessions, error: sErr } = await supabase
             .from('sessions')
-            .select('id, viewer_ip, checkpoint, last_seen, viewer_url')
+            .select('id, viewer_ip, checkpoint, last_seen, viewer_url, city, region, country, latitude, longitude, geo_updated_at')
             .eq('asset_id', id)
             .order('last_seen', { ascending: false });
 
-        return res.status(200).json({ ...asset, sessions: sessions || [] });
+        if (sErr && /column|schema cache/i.test(sErr.message || '')) {
+            ({ data: sessions } = await supabase
+                .from('sessions')
+                .select('id, viewer_ip, checkpoint, last_seen, viewer_url')
+                .eq('asset_id', id)
+                .order('last_seen', { ascending: false }));
+        }
+
+        const enrichedSessions = (sessions || []).map(s => ({
+            ...s,
+            copy_id: createCopyID(id, s.id),
+        }));
+
+        return res.status(200).json({ ...asset, sessions: enrichedSessions });
 
     } catch (err) {
         console.error('Asset endpoint error:', err);

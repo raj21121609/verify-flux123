@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://verify-flux.vercel.app',
+        target: process.env.VITE_API_PROXY || 'https://verify-flux.vercel.app',
         changeOrigin: true,
       }
     }

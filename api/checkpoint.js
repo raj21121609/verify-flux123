@@ -7,7 +7,8 @@
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { recordForensicEvent } from '../lib/forensicEvents.js';
-import { detectSessionStartAnomalies } from '../lib/forensicAnomalies.js';
+import { detectSessionStartAnomalies, detectGeographicalAnomalies } from '../lib/forensicAnomalies.js';
+import { resolveIpGeolocation } from '../lib/geoTrace.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -105,19 +106,42 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
 
         } else {
-            // New session
-            const { data, error } = await supabase
+            // New session — resolve IP geolocation once on the backend (cached; never on heartbeats)
+            const geo = await resolveIpGeolocation(ip, { supabase });
+            const baseRow = {
+                asset_id:   assetID,
+                viewer_ip:  ip,
+                viewer_ua:  ua,
+                viewer_url: viewerURL || '',
+                checkpoint: 0,
+                last_seen:  new Date().toISOString()
+            };
+            const geoRow = geo.status === 'resolved'
+                ? {
+                    ...baseRow,
+                    city:           geo.city,
+                    region:         geo.region,
+                    country:        geo.country,
+                    latitude:       geo.latitude,
+                    longitude:      geo.longitude,
+                    geo_updated_at: geo.geo_updated_at,
+                }
+                : baseRow;
+
+            let { data, error } = await supabase
                 .from('sessions')
-                .insert([{
-                    asset_id:   assetID,
-                    viewer_ip:  ip,
-                    viewer_ua:  ua,
-                    viewer_url: viewerURL || '',
-                    checkpoint: 0,
-                    last_seen:  new Date().toISOString()
-                }])
+                .insert([geoRow])
                 .select('id')
                 .single();
+
+            // Graceful fallback if geo columns migration has not been applied yet
+            if (error && geo.status === 'resolved' && /column|schema cache/i.test(error.message || '')) {
+                ({ data, error } = await supabase
+                    .from('sessions')
+                    .insert([baseRow])
+                    .select('id')
+                    .single());
+            }
 
             if (error) {
                 console.error('Session insert error:', error);
@@ -131,7 +155,12 @@ export default async function handler(req, res) {
                 sessionID: data.id,
                 copyID,
                 eventType: 'session_started',
-                metadata: { viewerURL: viewerURL || '' }
+                metadata: {
+                    viewerURL: viewerURL || '',
+                    city: geo.city || undefined,
+                    region: geo.region || undefined,
+                    country: geo.country || undefined,
+                }
             }).catch(err => console.error('Forensic session-start error:', err));
             recordForensicEvent({
                 assetID,
@@ -146,6 +175,19 @@ export default async function handler(req, res) {
                 copyID,
                 viewerIP: ip
             }).catch(err => console.error('Forensic session anomaly error:', err));
+            if (geo.status === 'resolved') {
+                detectGeographicalAnomalies({
+                    assetID,
+                    sessionID: data.id,
+                    copyID,
+                    viewerIP: ip,
+                    city: geo.city,
+                    region: geo.region,
+                    country: geo.country,
+                    latitude: geo.latitude,
+                    longitude: geo.longitude,
+                }).catch(err => console.error('Forensic geo anomaly error:', err));
+            }
 
             return res.status(200).json({
                 sessionID: data.id,

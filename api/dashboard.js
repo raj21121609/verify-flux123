@@ -14,6 +14,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { requireOwner } from '../lib/auth.js';
+import { createCopyID } from '../lib/geoTrace.js';
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 
@@ -43,21 +44,47 @@ export default async function handler(req, res) {
         }
 
         if (!assets || assets.length === 0) {
-            return res.status(200).json({ assets: [] });
+            return res.status(200).json({ assets: [], geoAnomalies: [] });
         }
 
         // Fetch all sessions for these assets in one query
         const assetIDs = assets.map(a => a.id);
 
-        const { data: sessions, error: sessionErr } = await supabase
+        let { data: sessions, error: sessionErr } = await supabase
             .from('sessions')
-            .select('id, asset_id, viewer_ip, checkpoint, last_seen, viewer_url')
+            .select('id, asset_id, viewer_ip, checkpoint, last_seen, viewer_url, city, region, country, latitude, longitude, geo_updated_at')
             .in('asset_id', assetIDs)
             .order('last_seen', { ascending: false });
+
+        if (sessionErr && /column|schema cache/i.test(sessionErr.message || '')) {
+            ({ data: sessions, error: sessionErr } = await supabase
+                .from('sessions')
+                .select('id, asset_id, viewer_ip, checkpoint, last_seen, viewer_url')
+                .in('asset_id', assetIDs)
+                .order('last_seen', { ascending: false }));
+        }
 
         if (sessionErr) {
             console.error('Sessions query error:', sessionErr);
             // Non-fatal — return assets without session data
+        }
+
+        // Fetch recent suspicious_behavior events for GeoTrace anomaly intelligence
+        let geoAnomalies = [];
+        try {
+            const { data: events } = await supabase
+                .from('forensic_events')
+                .select('id, asset_id, session_id, copy_id, event_type, event_time, risk_score, metadata_json')
+                .in('asset_id', assetIDs)
+                .eq('event_type', 'suspicious_behavior')
+                .order('event_time', { ascending: false })
+                .limit(50);
+
+            geoAnomalies = (events || []).filter(
+                ev => ev?.metadata_json?.rule === 'geographically_unusual_session'
+            );
+        } catch (err) {
+            console.warn('Geo anomaly query skipped:', err.message);
         }
 
         // Join sessions into their parent assets
@@ -65,11 +92,18 @@ export default async function handler(req, res) {
         for (const s of (sessions || [])) {
             if (!sessionMap[s.asset_id]) sessionMap[s.asset_id] = [];
             sessionMap[s.asset_id].push({
-                id:          s.id,
-                viewer_ip:   s.viewer_ip,
-                checkpoint:  s.checkpoint,
-                last_seen:   s.last_seen,
-                viewer_url:  s.viewer_url
+                id:             s.id,
+                copy_id:        createCopyID(s.asset_id, s.id),
+                viewer_ip:      s.viewer_ip,
+                checkpoint:     s.checkpoint,
+                last_seen:      s.last_seen,
+                viewer_url:     s.viewer_url,
+                city:           s.city || null,
+                region:         s.region || null,
+                country:        s.country || null,
+                latitude:       Number.isFinite(s.latitude) ? s.latitude : null,
+                longitude:      Number.isFinite(s.longitude) ? s.longitude : null,
+                geo_updated_at: s.geo_updated_at || null,
             });
         }
 
@@ -78,7 +112,7 @@ export default async function handler(req, res) {
             sessions: sessionMap[a.id] || []
         }));
 
-        return res.status(200).json({ assets: enriched });
+        return res.status(200).json({ assets: enriched, geoAnomalies });
 
     } catch (err) {
         console.error('Dashboard error:', err);

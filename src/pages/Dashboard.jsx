@@ -6,6 +6,7 @@ import worldMapUrl from '../assets/World_map.svg';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
+import GeoTraceMap from '../components/GeoTraceMap';
 
 const VAULT_URL = (() => {
   const h = typeof window !== 'undefined' ? window.location.hostname : '';
@@ -126,6 +127,7 @@ export default function Dashboard({ view: propView }) {
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [forensicEvents, setForensicEvents] = useState([]);
+  const [geoAnomalies, setGeoAnomalies] = useState([]);
   const [toastMessage, setToastMessage] = useState('');
 
   // Access Rules state
@@ -162,6 +164,7 @@ export default function Dashboard({ view: propView }) {
       if (r.ok) {
         const d = await r.json();
         setAssets(Array.isArray(d.assets) ? d.assets : []);
+        setGeoAnomalies(Array.isArray(d.geoAnomalies) ? d.geoAnomalies : []);
         setError('');
       } else {
         const d = await r.json().catch(() => ({}));
@@ -1038,59 +1041,13 @@ export default function Dashboard({ view: propView }) {
         </div>
       )}
 
-      {/* ─── WORKSPACE: LIVE VIEWERS & SVG MAP ─── */}
+      {/* ─── WORKSPACE: GEOTRACE – VIEWER INTELLIGENCE ─── */}
       {activeView === 'viewers' && (
-        <div>
-          <div style={{ marginBottom: '28px' }}>
-            <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Live Viewers Map
-            </h1>
-            <p style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
-              Real-time map showing where your videos are currently being watched.
-            </p>
-          </div>
-
-          {/* SVG World Map */}
-          <div
-            style={{
-              background: 'var(--bg-surface)',
-              borderRadius: '18px',
-              border: '1px solid var(--border)',
-              padding: '24px',
-              marginBottom: '24px',
-              boxShadow: 'var(--shadow-xs)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                Active Viewers Worldwide ({totalLiveViewers} Watching Now)
-              </span>
-              <Badge variant="live" dot>LIVE TRACKING ACTIVE</Badge>
-            </div>
-
-            <div style={{ width: '100%', height: '360px', borderRadius: '12px', overflow: 'hidden', background: '#0D1117', position: 'relative' }}>
-              <svg viewBox="0 0 1000 500" style={{ width: '100%', height: '100%', objectFit: 'cover' }}>
-                <image href={worldMapUrl} width="1000" height="500" preserveAspectRatio="xMidYMid slice" opacity="0.4" />
-                {/* Live Geo Pins */}
-                {[
-                  { x: 220, y: 180, ip: '192.0.2.45', loc: 'San Francisco, US' },
-                  { x: 490, y: 150, ip: '198.51.100.12', loc: 'London, UK' },
-                  { x: 740, y: 220, ip: '203.0.113.88', loc: 'Tokyo, JP' },
-                ].map((pin, idx) => (
-                  <g key={idx}>
-                    <circle cx={pin.x} cy={pin.y} r="8" fill="none" stroke="var(--accent)" strokeWidth="1.5">
-                      <animate attributeName="r" values="4;18;4" dur="2.2s" repeatCount="indefinite" />
-                      <animate attributeName="opacity" values="0.8;0;0.8" dur="2.2s" repeatCount="indefinite" />
-                    </circle>
-                    <circle cx={pin.x} cy={pin.y} r="5" fill="var(--accent)">
-                      <title>{pin.loc} • {pin.ip}</title>
-                    </circle>
-                  </g>
-                ))}
-              </svg>
-            </div>
-          </div>
-        </div>
+        <GeoTraceMap
+          assets={assets}
+          geoAnomalies={geoAnomalies}
+          onSelectAsset={(asset) => setSelectedAsset(asset)}
+        />
       )}
 
       {/* ─── WORKSPACE: ANALYTICS ─── */}
@@ -1318,8 +1275,17 @@ export default function Dashboard({ view: propView }) {
                       }}
                     >
                       <div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{s.viewer_ip || 'viewer'}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Watched: {fmt(s.checkpoint)}</div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {s.viewer_ip || 'viewer'}
+                          {[s.city, s.region, s.country].filter(Boolean).length > 0 && (
+                            <span style={{ fontWeight: 400, color: 'var(--text-secondary)', marginLeft: '6px' }}>
+                              ({[s.city, s.region, s.country].filter(Boolean).join(', ')})
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          Watched: {fmt(s.checkpoint)}{s.copy_id ? ` • Copy ${s.copy_id}` : ''}
+                        </div>
                       </div>
                       <Badge variant="live" size="sm" dot>Watching</Badge>
                     </div>
@@ -1346,6 +1312,9 @@ export default function Dashboard({ view: propView }) {
                         {event.risk_score !== null && <Badge variant={event.risk_score >= 50 ? 'killed' : 'neutral'} size="sm">Risk {event.risk_score}</Badge>}
                       </div>
                       <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--text-muted)' }}>{ago(event.event_time)}</div>
+                      {event.metadata_json?.explanation && (
+                        <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--text-secondary)' }}>{event.metadata_json.explanation}</div>
+                      )}
                       {event.copy_id && (
                         <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                           <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-muted)' }}>{event.copy_id}</span>
