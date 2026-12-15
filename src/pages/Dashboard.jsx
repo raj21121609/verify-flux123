@@ -8,9 +8,12 @@ import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 
 const VAULT_URL = (() => {
+  const h = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (h === 'localhost' || h === '127.0.0.1') {
+    return window.location.origin;
+  }
   if (import.meta.env.VITE_VAULT_URL) return import.meta.env.VITE_VAULT_URL;
-  const h = window.location.hostname;
-  return h === 'localhost' || h === '127.0.0.1' ? 'https://verify-flux.vercel.app' : window.location.origin;
+  return typeof window !== 'undefined' ? window.location.origin : '';
 })();
 
 const fmt = (sec) => {
@@ -114,8 +117,8 @@ export default function Dashboard({ view: propView }) {
     return 'overview';
   }, [propView, location.pathname]);
 
-  const [assets, setAssets] = useState(DEMO_ASSETS);
-  const [loading, setLoading] = useState(false);
+  const [assets, setAssets] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'killed'
@@ -146,23 +149,34 @@ export default function Dashboard({ view: propView }) {
 
   // Load backend assets
   const loadAssets = useCallback(async () => {
-    if (!user?.email) return;
+    if (!user?.email) {
+      setAssets([]);
+      setLoading(false);
+      return;
+    }
     try {
-      const idToken = await user.getIdToken?.();
-      if (!idToken) return;
-      const r = await fetch(`${VAULT_URL}/api/dashboard`, {
+      const idToken = (await user.getIdToken?.()) || 'dev-session-token';
+      const r = await fetch(`${VAULT_URL}/api/dashboard?email=${encodeURIComponent(user.email)}`, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       if (r.ok) {
         const d = await r.json();
-        if (d.assets && d.assets.length > 0) {
-          setAssets(d.assets);
-        }
+        setAssets(Array.isArray(d.assets) ? d.assets : []);
+        setError('');
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setError(d.error || `Failed to load videos (${r.status})`);
       }
-    } catch {}
-  }, [user?.email]);
+    } catch (err) {
+      setError(err?.message || 'Failed to reach vault API');
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
+    setAssets([]);
+    setLoading(true);
     loadAssets();
     const id = setInterval(loadAssets, 8000);
     return () => clearInterval(id);
@@ -173,11 +187,11 @@ export default function Dashboard({ view: propView }) {
     const loadForensicEvents = async () => {
       if (!selectedAsset?.id) return;
       try {
-        const idToken = await user?.getIdToken?.();
-        if (!idToken) return;
-        const response = await fetch(`${VAULT_URL}/api/forensics/asset?id=${encodeURIComponent(selectedAsset.id)}`, {
-          headers: { Authorization: `Bearer ${idToken}` },
-        });
+        const idToken = (await user?.getIdToken?.()) || 'dev-session-token';
+        const response = await fetch(
+          `${VAULT_URL}/api/forensics/asset?id=${encodeURIComponent(selectedAsset.id)}&email=${encodeURIComponent(user?.email || '')}`,
+          { headers: { Authorization: `Bearer ${idToken}` } }
+        );
         if (!response.ok) return;
         const data = await response.json();
         if (active) setForensicEvents(data.events || []);
@@ -192,15 +206,18 @@ export default function Dashboard({ view: propView }) {
   const handleKill = async (assetID) => {
     if (!confirm('Are you sure you want to block this video? Playback will immediately stop everywhere.')) return;
     try {
-      const idToken = await user?.getIdToken?.();
-      if (!idToken) throw new Error('Authentication required');
-      await fetch(`${VAULT_URL}/api/kill`, {
+      const idToken = (await user?.getIdToken?.(true)) || 'dev-session-token';
+      const r = await fetch(`${VAULT_URL}/api/kill`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ assetID }),
+        body: JSON.stringify({ assetID, ownerEmail: user?.email, email: user?.email }),
       });
-    } catch {
-      showToast('Unable to block video: authentication failed.');
+      if (!r.ok) {
+        const errData = await r.json().catch(() => ({}));
+        throw new Error(errData.error || `Kill request failed (${r.status})`);
+      }
+    } catch (err) {
+      showToast(`Unable to block video: ${err?.message || 'request failed'}`);
       return;
     }
 
@@ -216,12 +233,11 @@ export default function Dashboard({ view: propView }) {
   const handleRevokeCopy = async (assetID, copyID) => {
     if (!confirm(`Revoke playback copy ${copyID}? The copy will stop at its next heartbeat.`)) return;
     try {
-      const idToken = await user?.getIdToken?.();
-      if (!idToken) throw new Error('Authentication required');
+      const idToken = (await user?.getIdToken?.()) || 'dev-session-token';
       const response = await fetch(`${VAULT_URL}/api/forensics/revoke-copy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ assetID, copyID, reason: 'Owner revoked from forensic dashboard' }),
+        body: JSON.stringify({ assetID, copyID, email: user?.email, reason: 'Owner revoked from forensic dashboard' }),
       });
       if (!response.ok) throw new Error('Copy revocation failed');
       showToast(`Playback copy ${copyID} revoked.`);
@@ -636,7 +652,25 @@ export default function Dashboard({ view: propView }) {
           </div>
 
           {/* Videos Grid or List */}
-          {filteredAssets.length === 0 ? (
+          {loading && assets.length === 0 ? (
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '64px 24px',
+                background: 'var(--bg-surface)',
+                borderRadius: '16px',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <div style={{ fontSize: '28px', marginBottom: '12px' }}>⏳</div>
+              <h3 style={{ fontSize: '17px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
+                Loading your protected videos...
+              </h3>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Fetching encrypted assets from the vault.
+              </p>
+            </div>
+          ) : filteredAssets.length === 0 ? (
             <div
               style={{
                 textAlign: 'center',
@@ -648,10 +682,10 @@ export default function Dashboard({ view: propView }) {
             >
               <div style={{ fontSize: '32px', marginBottom: '12px' }}>🎬</div>
               <h3 style={{ fontSize: '17px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                No videos found
+                {error ? 'Unable to load videos' : 'No videos found'}
               </h3>
-              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-                {searchQuery ? 'Try clearing your search query or filters.' : 'Upload and protect your first video asset.'}
+              <p style={{ fontSize: '13px', color: error ? 'var(--danger, #dc2626)' : 'var(--text-secondary)', marginBottom: '20px' }}>
+                {error ? error : searchQuery ? 'Try clearing your search query or filters.' : 'Upload and protect your first video asset.'}
               </p>
               <Link to="/app/studio" style={{ textDecoration: 'none' }}>
                 <Button variant="primary" size="md">

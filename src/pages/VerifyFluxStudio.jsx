@@ -165,6 +165,7 @@ export default function VerifyFluxStudio() {
 
     try {
       setProgress({ pct: 0, label: 'Starting…' });
+      await cleanupOPFS();
       addTerminalLog('Encrypting video content on your device...', 'system');
       const data = await processVerifyFluxVideo(file, onProgress);
       addTerminalLog('Video encryption complete.', 'success');
@@ -445,53 +446,35 @@ export default function VerifyFluxStudio() {
 
           <button
             onClick={async () => {
+              const triggerDownload = (blob, fileName) => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 300000);
+              };
+
               try {
-                // Chrome/Edge: stream directly to disk via File System Access API
-                // Download HTML first (smaller)
-                const htmlPicker = await window.showSaveFilePicker({
-                  suggestedName: result.htmlFileName,
-                  types: [{ description: 'HTML File', accept: { 'text/html': ['.html'] } }]
-                });
-                const htmlDest = await htmlPicker.createWritable();
-                const htmlSrc = await result.htmlHandle.getFile();
-                await htmlSrc.stream().pipeTo(htmlDest);
-
-                // Download BIN (larger)
-                const binPicker = await window.showSaveFilePicker({
-                  suggestedName: result.binFileName,
-                  types: [{ description: 'Encrypted Video', accept: { 'application/octet-stream': ['.bin'] } }]
-                });
-                const binDest = await binPicker.createWritable();
-                const binSrc = await result.binHandle.getFile();
-                await binSrc.stream().pipeTo(binDest);
-              } catch (e) {
-                if (e.name === 'AbortError') return; // User cancelled picker
-                // Fallback for Firefox/Safari: two sequential <a download> clicks
                 const htmlFile = await result.htmlHandle.getFile();
-                const htmlUrl = URL.createObjectURL(htmlFile);
-                const a1 = document.createElement('a');
-                a1.href = htmlUrl;
-                a1.download = result.htmlFileName;
-                a1.click();
-
-                // Small delay to avoid browser blocking the second auto-download
-                await new Promise(r => setTimeout(r, 500));
-
                 const binFile = await result.binHandle.getFile();
-                const binUrl = URL.createObjectURL(binFile);
-                const a2 = document.createElement('a');
-                a2.href = binUrl;
-                a2.download = result.binFileName;
-                a2.click();
 
-                setTimeout(() => {
-                  URL.revokeObjectURL(htmlUrl);
-                  URL.revokeObjectURL(binUrl);
-                }, 60000);
-              } finally {
+                if (!htmlFile.size || !binFile.size) {
+                  setError('Protected files are empty. Please re-protect the video.');
+                  return;
+                }
+
+                triggerDownload(htmlFile, result.htmlFileName);
+                await new Promise(r => setTimeout(r, 500));
+                triggerDownload(binFile, result.binFileName);
+
                 setDownloadComplete(true);
-                // Clean up OPFS temporary files after download
-                await cleanupOPFS();
+              } catch (e) {
+                console.error('Download failed:', e);
+                setError('Download failed: ' + (e.message || 'Could not read protected files.'));
               }
             }}
             className="ev-download-btn"
