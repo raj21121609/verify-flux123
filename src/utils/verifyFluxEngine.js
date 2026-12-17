@@ -213,7 +213,14 @@ const detectAudioCodec = (uint8) => {
             return 'mp4a.40.' + (t === 0 ? 2 : t);
         }
     }
-    return 'mp4a.40.2';
+    // No esds box found — check if there's any audio track ('soun') at all
+    for (let i = 0; i < uint8.length - 4; i++) {
+        if (uint8[i]===0x73&&uint8[i+1]===0x6F&&uint8[i+2]===0x75&&uint8[i+3]===0x6E) {
+            return 'mp4a.40.2';
+        }
+    }
+    console.log('[Engine] No audio track detected');
+    return '';
 };
 
 // ─── OPFS Helpers ─────────────────────────────────────────────────────────────
@@ -646,7 +653,7 @@ export const processVerifyFluxVideo = async (file, onProgress) => {
 export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToken) => {
     const VAULT_URL  = (vaultBaseUrl || 'https://verify-flux.vercel.app').replace(/\/$/, '');
     const codec      = data.codec      || 'avc1.42E01E';
-    const audioCodec = data.audioCodec || 'mp4a.40.2';
+    const audioCodec = data.audioCodec !== undefined ? data.audioCodec : '';
 
     if (!ingestToken) {
         throw new Error('ingestToken is required for generateSmartAsset — check /api/save returns it');
@@ -1043,7 +1050,7 @@ var ASSET_ID         = '${assetID}';
 var VAULT_URL        = '${vaultUrl}';
 var CODEC            = '${codec}';
 var AUDIO            = '${audioCodec}';
-var MIME_TYPE        = 'video/mp4; codecs="' + CODEC + ', ' + AUDIO + '"';
+var MIME_TYPE        = AUDIO ? ('video/mp4; codecs="' + CODEC + ', ' + AUDIO + '"') : ('video/mp4; codecs="' + CODEC + '"');
 var TOTAL_SEGS       = ${segmentCount};
 var SEG_SIZE         = ${segmentSize};
 var BRICK_FILE       = '${brickFile}';
