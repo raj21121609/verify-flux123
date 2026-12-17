@@ -985,7 +985,7 @@ function createCaptureGuard({
                     detectionEventType: DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED,
                     detectionSource: 'devSimulation',
                     classification: SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
-                    message: 'Playback is unavailable while screen capture is active. [DEV DEMO]',
+                    message: 'Playback is unavailable while screen capture is active.',
                     metadata
                 });
             } else {
@@ -1012,7 +1012,7 @@ function createCaptureGuard({
                     detectionEventType: DETECTION_EVENT_TYPES.SIMULATED_OS_CAPTURE,
                     detectionSource: 'security_lab_simulator',
                     classification: SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
-                    message: 'SIMULATED OS RECORDING — DEVELOPMENT DEMONSTRATION. Playback has been temporarily paused.',
+                    message: 'Playback unavailable. Please stop recording to continue.',
                     metadata: {
                         episodeId: simDetails.episodeId || null,
                         simulatedLabel: 'SIMULATED OS RECORDING — DEVELOPMENT DEMONSTRATION',
