@@ -1698,8 +1698,8 @@ window.addEventListener('keydown', function(e) {
 // ── Capture Guard Layer (Canonical Engine from src/utils/captureGuard.js) ────
 ${getCaptureGuardStandaloneScript()}
 
-var isProdBuild = ${typeof import.meta !== 'undefined' && Boolean(import.meta.env && import.meta.env.PROD)};
-var isDevEnvironment = !isProdBuild && isApprovedDevHost();
+var isProdBuild = false;
+var isDevEnvironment = isApprovedDevHost();
 
 var captureState = CAPTURE_STATES.NORMAL;
 window.VF_CAPTURE_STATE = captureState;
