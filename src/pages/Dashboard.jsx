@@ -7,6 +7,8 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import GeoTraceMap from '../components/GeoTraceMap';
+import ForensicWatermarkLab from '../components/ForensicWatermarkLab';
+import DeveloperPortal from '../components/DeveloperPortal';
 
 const VAULT_URL = (() => {
   const h = typeof window !== 'undefined' ? window.location.hostname : '';
@@ -113,6 +115,7 @@ export default function Dashboard({ view: propView }) {
     if (p.includes('/viewers')) return 'viewers';
     if (p.includes('/analytics')) return 'analytics';
     if (p.includes('/security')) return 'security';
+    if (p.includes('/developers')) return 'developers';
     if (p.includes('/api')) return 'api';
     if (p.includes('/settings')) return 'settings';
     return 'overview';
@@ -516,6 +519,9 @@ export default function Dashboard({ view: propView }) {
               </div>
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 
@@ -978,6 +984,9 @@ export default function Dashboard({ view: propView }) {
               </form>
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 
@@ -1038,6 +1047,9 @@ export default function Dashboard({ view: propView }) {
               ))}
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 
@@ -1076,6 +1088,9 @@ export default function Dashboard({ view: propView }) {
               </div>
             ))}
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 
@@ -1114,7 +1129,15 @@ export default function Dashboard({ view: propView }) {
               </div>
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
+      )}
+
+      {/* ─── WORKSPACE: DEVELOPER PORTAL ─── */}
+      {activeView === 'developers' && (
+        <DeveloperPortal user={user} vaultUrl={VAULT_URL} />
       )}
 
       {/* ─── WORKSPACE: API & WEBHOOKS ─── */}
@@ -1146,6 +1169,9 @@ export default function Dashboard({ view: propView }) {
               <Button variant="secondary" size="sm" onClick={() => { navigator.clipboard.writeText('vf_sec_live_99a820b411ec5d820f1a90c'); showToast('Copied Key'); }}>Copy</Button>
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 
@@ -1175,6 +1201,9 @@ export default function Dashboard({ view: propView }) {
               </Link>
             </div>
           </div>
+
+          <ForensicWatermarkLab assets={assets} user={user} vaultUrl={VAULT_URL} />
+
         </div>
       )}
 

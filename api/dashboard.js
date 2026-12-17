@@ -31,6 +31,39 @@ export default async function handler(req, res) {
         const owner = await requireOwner(req, res);
         if (!owner) return;
 
+        // Single-asset lookup (also handles rewritten /api/dashboard/asset?id=<uuid>)
+        if (req.query?.__asset || (req.url && req.url.includes('/dashboard/asset'))) {
+            const { id } = req.query;
+            const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            if (!id || !uuidRegex.test(id)) return res.status(400).json({ error: 'Invalid id' });
+
+            const { data: asset, error: aErr } = await supabase
+                .from('assets')
+                .select('id, file_name, segment_count, whitelist, killed, created_at')
+                .eq('id', id)
+                .eq('owner_email', owner.email)
+                .single();
+            if (aErr || !asset) return res.status(404).json({ error: 'Asset not found' });
+
+            let { data: sessions, error: sErr } = await supabase
+                .from('sessions')
+                .select('id, viewer_ip, checkpoint, last_seen, viewer_url, city, region, country, latitude, longitude, geo_updated_at')
+                .eq('asset_id', id)
+                .order('last_seen', { ascending: false });
+            if (sErr && /column|schema cache/i.test(sErr.message || '')) {
+                ({ data: sessions } = await supabase
+                    .from('sessions')
+                    .select('id, viewer_ip, checkpoint, last_seen, viewer_url')
+                    .eq('asset_id', id)
+                    .order('last_seen', { ascending: false }));
+            }
+            const enrichedSessions = (sessions || []).map((s) => ({
+                ...s,
+                copy_id: createCopyID(id, s.id),
+            }));
+            return res.status(200).json({ ...asset, sessions: enrichedSessions });
+        }
+
         // Fetch all assets for this owner
         const { data: assets, error: assetErr } = await supabase
             .from('assets')

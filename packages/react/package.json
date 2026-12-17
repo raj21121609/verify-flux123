@@ -1,0 +1,17 @@
+{
+  "name": "@verifyflux/react",
+  "version": "1.0.0",
+  "description": "Official React components and hooks for VerifyFlux DRM video playback.",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "dependencies": {
+    "@verifyflux/sdk": "^1.0.0"
+  },
+  "license": "MIT"
+}

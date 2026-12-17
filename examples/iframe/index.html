@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>VerifyFlux Iframe Embed Example</title>
+</head>
+<body style="font-family: system-ui; max-width: 820px; margin: 40px auto; padding: 0 16px;">
+  <h1>Iframe Embed with Signed Authorization</h1>
+  <iframe
+    id="vf-frame"
+    width="100%"
+    height="450"
+    style="border: 0; border-radius: 12px; background: #000;"
+    allow="autoplay; fullscreen"
+    sandbox="allow-scripts allow-same-origin"
+    allowfullscreen>
+  </iframe>
+
+  <script type="module">
+    import { verifyIframeMessage } from '../../packages/sdk/src/index.js';
+
+    const PLAYER_ORIGIN = 'http://localhost:5173';
+    const ASSET_ID = 'REPLACE_WITH_ASSET_UUID';
+
+    const res = await fetch('http://localhost:4000/api/authorize-lesson', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetId: ASSET_ID, userId: 'student_iframe_01' })
+    });
+    const { authorizationToken } = await res.json();
+
+    const frame = document.getElementById('vf-frame');
+    frame.src = `${PLAYER_ORIGIN}/embed/${ASSET_ID}?auth=${encodeURIComponent(authorizationToken)}`;
+
+    window.addEventListener('message', (event) => {
+      const msg = verifyIframeMessage(event, {
+        expectedOrigin: PLAYER_ORIGIN,
+        expectedSource: frame.contentWindow
+      });
+      if (msg) console.log('[Iframe Event]', msg.type, msg.payload);
+    });
+  </script>
+</body>
+</html>

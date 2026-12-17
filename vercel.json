@@ -1,6 +1,8 @@
 {
   "version": 2,
   "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": "/api/v1?__path=$1" },
+    { "source": "/api/dashboard/asset", "destination": "/api/dashboard?__asset=1" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/sw.js",    "destination": "/sw.js" },
     { "source": "/(.*)",     "destination": "/index.html" }

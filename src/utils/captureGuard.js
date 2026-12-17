@@ -1,51 +1,156 @@
 // src/utils/captureGuard.js
 // ─────────────────────────────────────────────────────────────────────────────
-// VERIFY FLUX CAPTURE GUARD (Browser Capture Response Layer)
+// VERIFY FLUX CAPTURE GUARD (Browser Capture Detection & Protection Engine)
 //
-// Detects capture-related conditions genuinely observable by the browser:
-//   1. getDisplayMedia() invocations and active display media tracks in page context
-//   2. Capture Handle API (capturehandlechange)
-//   3. Page print / PDF snapshot rasterization (beforeprint / afterprint)
-//   4. Remote Playback / wireless display casting (video.remote connecting/connect)
-//   5. Simulated test mode (development only)
-//
-// Explicit non-detections (False Positives strictly prevented):
-//   • document.visibilityState / tab switching
-//   • window.onblur / window.onfocus
-//   • window.onresize
-//   • fullscreenchange
-//   These events do NOT trigger capture suspicion.
+// Observable browser signals:
+//   1. Display-media capture (navigator.mediaDevices.getDisplayMedia + tracks)
+//   2. Capture Handle API metadata on display tracks where supported
+//   3. Print / PDF rasterization (beforeprint / afterprint)
+//   4. Remote Playback / wireless display casting (video.remote)
+//   5. Contextual telemetry (visibilitychange, blur/focus, fullscreen, resize)
+//      — NEVER triggers confirmed screen-recording protection
+//   6. Development-only simulation (never reported as genuine capture)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const CAPTURE_STATES = Object.freeze({
+    IDLE: 'IDLE',
     NORMAL: 'NORMAL',
     CAPTURE_SUSPECTED: 'CAPTURE_SUSPECTED',
     CAPTURE_ACTIVE: 'CAPTURE_ACTIVE',
     CAPTURE_CLEARED: 'CAPTURE_CLEARED',
-    UNSUPPORTED: 'UNSUPPORTED'
+    UNSUPPORTED: 'UNSUPPORTED',
+    DESTROYED: 'DESTROYED'
+});
+
+export const DETECTION_EVENT_TYPES = Object.freeze({
+    DISPLAY_CAPTURE_DETECTED: 'display_capture_detected',
+    DISPLAY_CAPTURE_ENDED: 'display_capture_ended',
+    PRINT_ATTEMPT: 'print_attempt',
+    REMOTE_PLAYBACK_STARTED: 'remote_playback_started',
+    REMOTE_PLAYBACK_ENDED: 'remote_playback_ended',
+    CONTEXTUAL_VISIBILITY_CHANGE: 'contextual_visibility_change',
+    CONTEXTUAL_FOCUS_CHANGE: 'contextual_focus_change',
+    SIMULATED_OS_CAPTURE: 'simulated_os_capture'
+});
+
+export const OS_SIMULATION_STATES = Object.freeze({
+    READY: 'Ready',
+    SIMULATING: 'Simulating OS recording',
+    PROTECTION_ACTIVE: 'Protection active',
+    STOPPED: 'Simulation stopped'
+});
+
+export const SIGNAL_CLASSIFICATIONS = Object.freeze({
+    CONFIRMED_BROWSER_SIGNAL: 'confirmed_browser_signal',
+    RISK_SIGNAL: 'risk_signal',
+    CONTEXTUAL_SIGNAL: 'contextual_signal',
+    SIMULATED_EVENT: 'simulated_event'
+});
+
+export const DEFAULT_PROTECTION_POLICY = Object.freeze({
+    pauseOnCapture: true,
+    concealOnCapture: true,
+    showWarning: true,
+    reportSecurityEvents: true,
+    protectDuringPrint: true,
+    remotePlaybackPolicy: 'block' // 'block' | 'warn' | 'monitor'
 });
 
 /**
- * Creates an instance of the Capture Guard.
- *
- * @param {Object} options
- * @param {HTMLVideoElement} options.videoElement The video element to guard.
- * @param {HTMLElement} [options.containerElement] Container element holding the video & overlays.
- * @param {HTMLElement} [options.overlayElement] Optional custom blackout overlay element.
- * @param {Function} [options.onStateChange] Callback when state changes: (newState, previousState, details) => void.
- * @param {Function} [options.onCaptureDetected] Callback when capture is confirmed: (details) => void.
- * @param {Function} [options.onCaptureCleared] Callback when capture is cleared: (details) => void.
- * @param {Function} [options.onForensicEvent] Callback to record forensic evidence: (eventPayload) => void.
- * @param {Function} [options.onUnsupportedCaptureSignal] Callback if an unsupported signal is encountered.
- * @param {boolean} [options.devMode=false] Enable simulated test triggers.
- * @param {number} [options.debounceMs=150] Debounce interval in milliseconds.
- * @returns {Object} Guard instance with control methods.
+ * Shared global hook manager for navigator.mediaDevices.getDisplayMedia.
+ * Ensures multiple CaptureGuard instances share one wrapper and never
+ * overwrite another component's newer wrapper on teardown.
+ */
+export function getDisplayMediaHookManager() {
+    const root = typeof globalThis !== 'undefined' ? globalThis : {};
+    const KEY = '__VF_CAPTURE_GUARD_DISPLAY_MEDIA_MANAGER__';
+
+    if (!root[KEY]) {
+        root[KEY] = {
+            mediaDevicesRef: null,
+            originalFn: null,
+            wrapperFn: null,
+            subscribers: new Set(),
+
+            subscribe(onStream) {
+                if (typeof navigator === 'undefined' || !navigator.mediaDevices ||
+                    typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+                    return null;
+                }
+
+                const md = navigator.mediaDevices;
+
+                if (this.mediaDevicesRef && this.mediaDevicesRef !== md) {
+                    this.mediaDevicesRef = null;
+                    this.originalFn = null;
+                    this.wrapperFn = null;
+                    this.subscribers.clear();
+                }
+
+                if (!this.wrapperFn) {
+                    const mgr = this;
+                    this.mediaDevicesRef = md;
+                    this.originalFn = md.getDisplayMedia;
+                    this.wrapperFn = async function vfDisplayMediaWrapper(constraints) {
+                        const stream = await mgr.originalFn.call(this, constraints);
+                        mgr.subscribers.forEach((cb) => {
+                            try {
+                                cb(stream);
+                            } catch (err) {
+                                console.warn('[CaptureGuard] DisplayMedia subscriber error:', err);
+                            }
+                        });
+                        return stream;
+                    };
+
+                    try {
+                        md.getDisplayMedia = this.wrapperFn;
+                    } catch (err) {
+                        this.mediaDevicesRef = null;
+                        this.originalFn = null;
+                        this.wrapperFn = null;
+                        throw err;
+                    }
+                }
+
+                this.subscribers.add(onStream);
+                return onStream;
+            },
+
+            unsubscribe(token) {
+                if (!token) return;
+                this.subscribers.delete(token);
+
+                if (this.subscribers.size === 0 && this.mediaDevicesRef && this.wrapperFn) {
+                    try {
+                        if (this.mediaDevicesRef.getDisplayMedia === this.wrapperFn) {
+                            this.mediaDevicesRef.getDisplayMedia = this.originalFn;
+                        }
+                    } catch (e) { /* ignore read-only environments */ }
+                    this.mediaDevicesRef = null;
+                    this.originalFn = null;
+                    this.wrapperFn = null;
+                }
+            }
+        };
+    }
+
+    return root[KEY];
+}
+
+/**
+ * Creates a CaptureGuard instance for a <video> element and optional watermark surfaces.
  */
 export function createCaptureGuard({
     videoElement,
     containerElement = null,
     overlayElement = null,
+    watermarkElements = [],
+    policy = {},
+    getSessionInfo = null,
     onStateChange = null,
+    onDetectionEvent = null,
+    onContextualSignal = null,
     onCaptureDetected = null,
     onCaptureCleared = null,
     onForensicEvent = null,
@@ -53,38 +158,153 @@ export function createCaptureGuard({
     devMode = false,
     debounceMs = 150
 } = {}) {
-    let currentState = CAPTURE_STATES.NORMAL;
+    const p = policy && typeof policy === 'object' ? policy : {};
+    const resolvedPolicy = Object.freeze({
+        pauseOnCapture: typeof p.pauseOnCapture === 'boolean' ? p.pauseOnCapture : DEFAULT_PROTECTION_POLICY.pauseOnCapture,
+        concealOnCapture: typeof p.concealOnCapture === 'boolean' ? p.concealOnCapture : DEFAULT_PROTECTION_POLICY.concealOnCapture,
+        showWarning: typeof p.showWarning === 'boolean' ? p.showWarning : DEFAULT_PROTECTION_POLICY.showWarning,
+        reportSecurityEvents: typeof p.reportSecurityEvents === 'boolean' ? p.reportSecurityEvents : DEFAULT_PROTECTION_POLICY.reportSecurityEvents,
+        protectDuringPrint: typeof p.protectDuringPrint === 'boolean' ? p.protectDuringPrint : DEFAULT_PROTECTION_POLICY.protectDuringPrint,
+        remotePlaybackPolicy: ['block', 'warn', 'monitor'].includes(p.remotePlaybackPolicy)
+            ? p.remotePlaybackPolicy
+            : DEFAULT_PROTECTION_POLICY.remotePlaybackPolicy
+    });
+
+    const ALLOWED_TRANSITIONS = {
+        [CAPTURE_STATES.IDLE]: new Set([CAPTURE_STATES.NORMAL, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.NORMAL]: new Set([CAPTURE_STATES.CAPTURE_SUSPECTED, CAPTURE_STATES.IDLE, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.CAPTURE_SUSPECTED]: new Set([CAPTURE_STATES.CAPTURE_ACTIVE, CAPTURE_STATES.CAPTURE_CLEARED, CAPTURE_STATES.NORMAL, CAPTURE_STATES.IDLE, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.CAPTURE_ACTIVE]: new Set([CAPTURE_STATES.CAPTURE_CLEARED, CAPTURE_STATES.IDLE, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.CAPTURE_CLEARED]: new Set([CAPTURE_STATES.CAPTURE_SUSPECTED, CAPTURE_STATES.NORMAL, CAPTURE_STATES.IDLE, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.UNSUPPORTED]: new Set([CAPTURE_STATES.NORMAL, CAPTURE_STATES.IDLE, CAPTURE_STATES.DESTROYED]),
+        [CAPTURE_STATES.DESTROYED]: new Set([CAPTURE_STATES.IDLE])
+    };
+
+    let currentState = CAPTURE_STATES.IDLE;
     let isRunning = false;
     let destroyed = false;
 
-    // Track active capture signals and listeners
-    const activeSignals = new Set();
-    const activeMediaTracks = new Set();
-    let originalGetDisplayMedia = null;
+    const activeSignals = new Map();
+    const trackCleanups = new Map();
+    const savedStyles = new Map();
+    const contextualThrottle = new Map();
+
+    let displayMediaToken = null;
     let debounceTimer = null;
     let hasEmittedForensicEventForEpisode = false;
-    let lastActiveSignalDetails = null;
+    let episodeCounter = 0;
+    let currentEpisodeId = null;
+    let printProtectionActive = false;
 
-    // Internal overlay reference (created if not provided)
     let internalOverlay = overlayElement;
     let createdOwnOverlay = false;
-
-    // Guard playhead enforcement
     let enforcePauseHandler = null;
+    let printListenersAttached = false;
+    let remoteListenersAttached = false;
+    let contextualListenersAttached = false;
 
-    // Detect browser feature support
-    const hasMediaDevices = typeof navigator !== 'undefined' &&
-        !!navigator.mediaDevices &&
-        typeof navigator.mediaDevices.getDisplayMedia === 'function';
-    const hasRemotePlayback = videoElement &&
-        typeof videoElement.remote === 'object' &&
-        videoElement.remote !== null;
+    function detectCapabilities() {
+        const hasMediaDevices = typeof navigator !== 'undefined' &&
+            !!navigator.mediaDevices &&
+            typeof navigator.mediaDevices.getDisplayMedia === 'function';
+        const hasRemotePlayback = Boolean(
+            videoElement &&
+            typeof videoElement.remote === 'object' &&
+            videoElement.remote !== null &&
+            typeof videoElement.remote.addEventListener === 'function'
+        );
+        const hasCaptureHandle = typeof navigator !== 'undefined' &&
+            !!navigator.mediaDevices &&
+            typeof navigator.mediaDevices.setCaptureHandleConfig === 'function';
+        return { hasMediaDevices, hasRemotePlayback, hasCaptureHandle };
+    }
 
-    /**
-     * Updates guard state and notifies callbacks.
-     */
+    function readSessionInfo() {
+        if (typeof getSessionInfo === 'function') {
+            try {
+                return getSessionInfo() || {};
+            } catch (e) {
+                return {};
+            }
+        }
+        return {};
+    }
+
+    function buildStructuredEvent(eventType, detectionSource, classification, extra = {}) {
+        return {
+            eventType,
+            detectionSource,
+            timestamp: new Date().toISOString(),
+            classification,
+            isSimulated: Boolean(extra.isSimulated),
+            sessionInfo: readSessionInfo(),
+            protectionResponse: Array.isArray(extra.protectionResponse) ? extra.protectionResponse : [],
+            details: extra.details || {}
+        };
+    }
+
+    function emitDetectionEvent(eventObj) {
+        if (typeof onDetectionEvent === 'function') {
+            try {
+                onDetectionEvent(eventObj);
+            } catch (err) {
+                console.error('[CaptureGuard] onDetectionEvent error:', err);
+            }
+        }
+    }
+
+    function getConcealableTargets() {
+        const targets = [];
+        if (videoElement) targets.push(videoElement);
+        if (Array.isArray(watermarkElements)) {
+            watermarkElements.forEach((el) => {
+                if (el && el.style && !targets.includes(el)) targets.push(el);
+            });
+        }
+        return targets;
+    }
+
+    function concealTargets() {
+        const targets = getConcealableTargets();
+        targets.forEach((el) => {
+            if (!el.style) return;
+            if (!savedStyles.has(el)) {
+                savedStyles.set(el, {
+                    opacity: el.style.opacity ?? '',
+                    visibility: el.style.visibility ?? '',
+                    pointerEvents: el.style.pointerEvents ?? ''
+                });
+            }
+            el.style.opacity = '0';
+            el.style.visibility = 'hidden';
+            el.style.pointerEvents = 'none';
+        });
+    }
+
+    function restoreTargets() {
+        savedStyles.forEach((orig, el) => {
+            if (!el || !el.style) return;
+            el.style.opacity = orig.opacity !== '' ? orig.opacity : '1';
+            el.style.visibility = orig.visibility !== '' ? orig.visibility : 'visible';
+            el.style.pointerEvents = orig.pointerEvents;
+        });
+        savedStyles.clear();
+
+        // Ensure primary video element is visible if no saved entry existed
+        if (videoElement && videoElement.style) {
+            if (!videoElement.style.opacity || videoElement.style.opacity === '0') {
+                videoElement.style.opacity = '1';
+            }
+            if (!videoElement.style.visibility || videoElement.style.visibility === 'hidden') {
+                videoElement.style.visibility = 'visible';
+            }
+        }
+    }
+
     function transitionTo(nextState, details = {}) {
-        if (destroyed || currentState === nextState) return;
+        if (currentState === nextState) return false;
+        const allowed = ALLOWED_TRANSITIONS[currentState];
+        if (!allowed || !allowed.has(nextState)) return false;
 
         const previousState = currentState;
         currentState = nextState;
@@ -104,38 +324,45 @@ export function createCaptureGuard({
         } else if (nextState === CAPTURE_STATES.NORMAL) {
             handleNormalState();
         }
+
+        return true;
     }
 
-    /**
-     * Executes response when capture becomes active:
-     * 1. Pauses playback immediately
-     * 2. Blanks video rendering surface
-     * 3. Prevents resuming playback underneath overlay
-     * 4. Emits single forensic event for this capture episode
-     */
-    function handleCaptureActive(details) {
-        lastActiveSignalDetails = details;
+    function getActiveResponseActions(details = {}) {
+        const actions = [];
+        if (details.signal === 'remote_playback_cast') {
+            if (resolvedPolicy.remotePlaybackPolicy === 'monitor') return [];
+            if (resolvedPolicy.remotePlaybackPolicy === 'warn') {
+                if (resolvedPolicy.showWarning) actions.push('overlay');
+                return actions;
+            }
+        }
+        if (resolvedPolicy.pauseOnCapture) actions.push('pause');
+        if (resolvedPolicy.concealOnCapture) actions.push('conceal');
+        if (resolvedPolicy.showWarning) actions.push('overlay');
+        return actions;
+    }
 
-        // 1. Immediately pause video
-        if (videoElement && typeof videoElement.pause === 'function') {
-            try {
-                videoElement.pause();
-            } catch (err) {
+    function handleCaptureActive(details) {
+        const actions = getActiveResponseActions(details);
+
+        if (actions.includes('pause') && videoElement && typeof videoElement.pause === 'function') {
+            try { videoElement.pause(); } catch (err) {
                 console.warn('[CaptureGuard] Failed to pause video:', err);
             }
         }
 
-        // 2. Hide/blank rendering surface
-        if (videoElement && videoElement.style) {
-            videoElement.style.opacity = '0';
-            videoElement.style.visibility = 'hidden';
+        if (actions.includes('conceal')) {
+            concealTargets();
         }
 
-        // 3. Display user warning overlay
-        showWarningOverlay(details.message || 'Playback is unavailable while screen capture is active.');
+        if (actions.includes('overlay')) {
+            showWarningOverlay(
+                details.message || 'Protected content detected. Playback has been temporarily paused for security.'
+            );
+        }
 
-        // 4. Enforce pause: prevent user or script from resuming under the blackout
-        if (videoElement && !enforcePauseHandler) {
+        if (actions.includes('pause') && videoElement && !enforcePauseHandler && typeof videoElement.addEventListener === 'function') {
             enforcePauseHandler = () => {
                 if (currentState === CAPTURE_STATES.CAPTURE_ACTIVE) {
                     try { videoElement.pause(); } catch (e) {}
@@ -144,7 +371,20 @@ export function createCaptureGuard({
             videoElement.addEventListener('play', enforcePauseHandler, true);
         }
 
-        // 5. Fire user callback
+        const isSimulated = Boolean(details.isSimulated || details.signal === 'dev_simulation');
+        const eventType = details.detectionEventType || DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED;
+        const classification = isSimulated
+            ? SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT
+            : (details.classification || SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL);
+
+        emitDetectionEvent(
+            buildStructuredEvent(eventType, details.detectionSource || details.signal || 'captureGuard', classification, {
+                isSimulated,
+                protectionResponse: actions,
+                details: details.metadata || {}
+            })
+        );
+
         if (typeof onCaptureDetected === 'function') {
             try {
                 onCaptureDetected(details);
@@ -153,16 +393,28 @@ export function createCaptureGuard({
             }
         }
 
-        // 6. Record forensic event exactly once per capture episode (avoid spam)
-        if (!hasEmittedForensicEventForEpisode && typeof onForensicEvent === 'function') {
+        if (resolvedPolicy.reportSecurityEvents && !hasEmittedForensicEventForEpisode && !details.skipForensicReport && typeof onForensicEvent === 'function') {
             hasEmittedForensicEventForEpisode = true;
+            episodeCounter += 1;
+            currentEpisodeId = `ep-${episodeCounter}-${Date.now()}`;
             try {
                 onForensicEvent({
                     eventType: 'suspicious_behavior',
-                    riskScore: 80,
+                    episodeId: currentEpisodeId,
+                    captureEventType: eventType,
+                    detectionSource: details.detectionSource || details.signal || 'unknown_signal',
+                    classification,
+                    protectionResponse: actions,
+                    isSimulated,
+                    riskScore: (isSimulated || classification === SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL) ? 80 : 50,
                     metadata: {
                         rule: 'screen_capture_detected',
+                        episodeId: currentEpisodeId,
                         signal: details.signal || 'unknown_signal',
+                        captureEventType: eventType,
+                        classification,
+                        protectionResponse: actions.join(','),
+                        isSimulated,
                         timestamp: new Date().toISOString(),
                         details: details.metadata || {}
                     }
@@ -173,34 +425,36 @@ export function createCaptureGuard({
         }
     }
 
-    /**
-     * Executes response when capture clears:
-     * 1. Hides warning overlay
-     * 2. Restores video rendering visibility
-     * 3. Maintains SAFE paused state (never autoplay unexpectedly)
-     */
     function handleCaptureCleared(details) {
-        hideWarningOverlay();
+        if (!printProtectionActive) {
+            hideWarningOverlay();
+            restoreTargets();
+        }
 
-        // Remove pause enforcement handler
-        if (videoElement && enforcePauseHandler) {
+        if (videoElement && enforcePauseHandler && typeof videoElement.removeEventListener === 'function') {
             videoElement.removeEventListener('play', enforcePauseHandler, true);
             enforcePauseHandler = null;
         }
 
-        // Restore video surface visibility
-        if (videoElement && videoElement.style) {
-            videoElement.style.opacity = '1';
-            videoElement.style.visibility = 'visible';
-        }
-
-        // Playback remains paused for deterministic user-controlled resume
-        if (videoElement && typeof videoElement.pause === 'function') {
+        if (resolvedPolicy.pauseOnCapture && videoElement && typeof videoElement.pause === 'function') {
             try { videoElement.pause(); } catch (e) {}
         }
 
-        // Reset episode deduplication flag
         hasEmittedForensicEventForEpisode = false;
+
+        const isSimulated = Boolean(details.isSimulated || details.clearedSignal === 'dev_simulation');
+        const endedType = details.clearedSignal === 'remote_playback_cast'
+            ? DETECTION_EVENT_TYPES.REMOTE_PLAYBACK_ENDED
+            : DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_ENDED;
+
+        emitDetectionEvent(
+            buildStructuredEvent(
+                endedType,
+                details.clearedSignal || 'captureGuard',
+                isSimulated ? SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT : SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL,
+                { isSimulated, protectionResponse: ['restore_surface', 'await_user_resume'] }
+            )
+        );
 
         if (typeof onCaptureCleared === 'function') {
             try {
@@ -212,24 +466,20 @@ export function createCaptureGuard({
     }
 
     function handleNormalState() {
-        hideWarningOverlay();
-        if (videoElement && videoElement.style) {
-            videoElement.style.opacity = '1';
-            videoElement.style.visibility = 'visible';
+        if (!printProtectionActive) {
+            hideWarningOverlay();
+            restoreTargets();
         }
         hasEmittedForensicEventForEpisode = false;
     }
 
-    /**
-     * Debounces signal activation to prevent noisy flap.
-     */
     function registerSignal(signalName, signalData = {}) {
         if (destroyed || !isRunning) return;
 
-        activeSignals.add(signalName);
+        activeSignals.set(signalName, signalData);
         clearTimeout(debounceTimer);
 
-        if (currentState === CAPTURE_STATES.NORMAL) {
+        if (currentState === CAPTURE_STATES.NORMAL || currentState === CAPTURE_STATES.CAPTURE_CLEARED) {
             transitionTo(CAPTURE_STATES.CAPTURE_SUSPECTED, { signal: signalName, ...signalData });
         }
 
@@ -237,18 +487,15 @@ export function createCaptureGuard({
             if (activeSignals.size > 0 && isRunning && !destroyed) {
                 transitionTo(CAPTURE_STATES.CAPTURE_ACTIVE, {
                     signal: signalName,
-                    activeSignals: Array.from(activeSignals),
+                    activeSignals: Array.from(activeSignals.keys()),
                     ...signalData
                 });
             }
         }, debounceMs);
     }
 
-    /**
-     * Clears a signal and checks if all active capture signals have ceased.
-     */
     function unregisterSignal(signalName, signalData = {}) {
-        if (destroyed) return;
+        if (destroyed || !isRunning) return;
 
         activeSignals.delete(signalName);
         clearTimeout(debounceTimer);
@@ -265,151 +512,269 @@ export function createCaptureGuard({
         }
     }
 
-    // ─── Browser Observable Signals ──────────────────────────────────────────
+    // ─── A & B. Display Media & Capture Handle Detection ─────────────────────
 
-    /**
-     * Intercept and monitor navigator.mediaDevices.getDisplayMedia
-     */
+    function handleDisplayMediaStream(stream) {
+        if (destroyed || !isRunning || !stream) return;
+        try {
+            const videoTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+            videoTracks.forEach((track) => {
+                if (trackCleanups.has(track)) return;
+
+                const captureHandle = typeof track.getCaptureHandle === 'function' ? track.getCaptureHandle() : null;
+                registerSignal('display_media_stream', {
+                    detectionEventType: DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED,
+                    detectionSource: 'getDisplayMedia',
+                    classification: SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL,
+                    message: 'Protected content detected. Playback has been temporarily paused for security.',
+                    metadata: {
+                        trackLabel: track.label || 'display_track',
+                        displaySurface: track.getSettings?.().displaySurface || 'unknown',
+                        captureHandleOrigin: captureHandle?.origin || null
+                    }
+                });
+
+                const onCaptureHandleChange = () => {
+                    const updated = typeof track.getCaptureHandle === 'function' ? track.getCaptureHandle() : null;
+                    emitDetectionEvent(
+                        buildStructuredEvent(
+                            DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED,
+                            'captureHandle',
+                            SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL,
+                            {
+                                details: {
+                                    trackLabel: track.label || 'display_track',
+                                    captureHandleOrigin: updated?.origin || null
+                                }
+                            }
+                        )
+                    );
+                };
+
+                const cleanupTrack = () => {
+                    if (typeof track.removeEventListener === 'function') {
+                        track.removeEventListener('ended', onTrackEnded);
+                        track.removeEventListener('mute', onTrackMuted);
+                        track.removeEventListener('unmute', onTrackUnmuted);
+                        track.removeEventListener('capturehandlechange', onCaptureHandleChange);
+                    }
+                    trackCleanups.delete(track);
+                };
+
+                const onTrackEnded = () => {
+                    cleanupTrack();
+                    if (trackCleanups.size === 0) {
+                        unregisterSignal('display_media_stream');
+                    }
+                };
+
+                const onTrackMuted = () => {};
+
+                const onTrackUnmuted = () => {
+                    registerSignal('display_media_stream', {
+                        detectionEventType: DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED,
+                        detectionSource: 'getDisplayMedia',
+                        classification: SIGNAL_CLASSIFICATIONS.CONFIRMED_BROWSER_SIGNAL,
+                        metadata: { trackLabel: track.label || 'display_track' }
+                    });
+                };
+
+                trackCleanups.set(track, cleanupTrack);
+                if (typeof track.addEventListener === 'function') {
+                    track.addEventListener('ended', onTrackEnded);
+                    track.addEventListener('mute', onTrackMuted);
+                    track.addEventListener('unmute', onTrackUnmuted);
+                    track.addEventListener('capturehandlechange', onCaptureHandleChange);
+                }
+            });
+        } catch (e) {
+            console.warn('[CaptureGuard] Error tracking media stream:', e);
+        }
+    }
+
     function attachDisplayMediaHook() {
+        if (displayMediaToken) return;
+        const { hasMediaDevices } = detectCapabilities();
         if (!hasMediaDevices) {
             if (typeof onUnsupportedCaptureSignal === 'function') {
                 onUnsupportedCaptureSignal({ signal: 'getDisplayMedia', reason: 'API not supported in this browser' });
             }
             return;
         }
-
         try {
-            originalGetDisplayMedia = navigator.mediaDevices.getDisplayMedia;
-
-            navigator.mediaDevices.getDisplayMedia = async function (constraints) {
-                // Call original implementation
-                const stream = await originalGetDisplayMedia.call(navigator.mediaDevices, constraints);
-
-                try {
-                    const videoTracks = stream.getVideoTracks();
-                    videoTracks.forEach(track => {
-                        activeMediaTracks.add(track);
-
-                        // Capture active as soon as stream track is live
-                        registerSignal('display_media_stream', {
-                            trackLabel: track.label,
-                            displaySurface: track.getSettings?.().displaySurface || 'unknown'
-                        });
-
-                        const onTrackEnded = () => {
-                            activeMediaTracks.delete(track);
-                            track.removeEventListener('ended', onTrackEnded);
-                            track.removeEventListener('mute', onTrackMuted);
-                            track.removeEventListener('unmute', onTrackUnmuted);
-
-                            if (activeMediaTracks.size === 0) {
-                                unregisterSignal('display_media_stream');
-                            }
-                        };
-
-                        const onTrackMuted = () => {
-                            // Track paused or muted
-                        };
-
-                        const onTrackUnmuted = () => {
-                            registerSignal('display_media_stream', { trackLabel: track.label });
-                        };
-
-                        track.addEventListener('ended', onTrackEnded);
-                        track.addEventListener('mute', onTrackMuted);
-                        track.addEventListener('unmute', onTrackUnmuted);
-                    });
-                } catch (e) {
-                    console.warn('[CaptureGuard] Error tracking media stream:', e);
-                }
-
-                return stream;
-            };
+            displayMediaToken = getDisplayMediaHookManager().subscribe(handleDisplayMediaStream);
         } catch (err) {
             console.warn('[CaptureGuard] Could not wrap getDisplayMedia:', err);
         }
     }
 
     function detachDisplayMediaHook() {
-        if (originalGetDisplayMedia && typeof navigator !== 'undefined' && navigator.mediaDevices) {
-            try {
-                navigator.mediaDevices.getDisplayMedia = originalGetDisplayMedia;
-            } catch (e) {}
-            originalGetDisplayMedia = null;
+        if (displayMediaToken) {
+            getDisplayMediaHookManager().unsubscribe(displayMediaToken);
+            displayMediaToken = null;
         }
-
-        // Clean up any remaining track references
-        activeMediaTracks.clear();
+        trackCleanups.forEach((cleanup) => {
+            try { cleanup(); } catch (e) {}
+        });
+        trackCleanups.clear();
     }
 
-    /**
-     * Print / Save-to-PDF listeners (rasterization capture vector)
-     */
+    // ─── C. Print & PDF Protection (Separate from confirmed screen capture) ──
+
     const onBeforePrint = () => {
-        registerSignal('print_rasterization', {
-            message: 'Playback is unavailable while printing or saving as PDF.'
-        });
+        if (destroyed || !isRunning || !resolvedPolicy.protectDuringPrint) return;
+        printProtectionActive = true;
+        if (videoElement && typeof videoElement.pause === 'function') {
+            try { videoElement.pause(); } catch (e) {}
+        }
+        concealTargets();
+        if (resolvedPolicy.showWarning) {
+            showWarningOverlay('Protected content cannot be printed or exported to PDF.');
+        }
+        emitDetectionEvent(
+            buildStructuredEvent(
+                DETECTION_EVENT_TYPES.PRINT_ATTEMPT,
+                'beforeprint',
+                SIGNAL_CLASSIFICATIONS.RISK_SIGNAL,
+                { protectionResponse: ['pause', 'conceal', 'overlay'] }
+            )
+        );
     };
 
     const onAfterPrint = () => {
-        unregisterSignal('print_rasterization');
+        if (!printProtectionActive) return;
+        printProtectionActive = false;
+        if (currentState !== CAPTURE_STATES.CAPTURE_ACTIVE) {
+            hideWarningOverlay();
+            restoreTargets();
+        }
     };
 
     function attachPrintListeners() {
+        if (printListenersAttached) return;
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('beforeprint', onBeforePrint);
             window.addEventListener('afterprint', onAfterPrint);
+            printListenersAttached = true;
         }
     }
 
     function detachPrintListeners() {
+        if (!printListenersAttached) return;
         if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
             window.removeEventListener('beforeprint', onBeforePrint);
             window.removeEventListener('afterprint', onAfterPrint);
         }
+        printListenersAttached = false;
+        printProtectionActive = false;
     }
 
-    /**
-     * Remote Playback API listener (AirPlay / Cast mirroring)
-     */
-    let onRemoteConnecting = null;
-    let onRemoteConnect = null;
-    let onRemoteDisconnect = null;
+    // ─── D. Remote Playback Monitoring ───────────────────────────────────────
+
+    const onRemoteConnecting = () => {
+        registerSignal('remote_playback_cast', {
+            detectionEventType: DETECTION_EVENT_TYPES.REMOTE_PLAYBACK_STARTED,
+            detectionSource: 'remotePlayback',
+            classification: SIGNAL_CLASSIFICATIONS.RISK_SIGNAL,
+            message: 'Playback is unavailable while streaming to external displays.'
+        });
+    };
+
+    const onRemoteConnect = () => {
+        registerSignal('remote_playback_cast', {
+            detectionEventType: DETECTION_EVENT_TYPES.REMOTE_PLAYBACK_STARTED,
+            detectionSource: 'remotePlayback',
+            classification: SIGNAL_CLASSIFICATIONS.RISK_SIGNAL,
+            message: 'Playback is unavailable while streaming to external displays.'
+        });
+    };
+
+    const onRemoteDisconnect = () => {
+        unregisterSignal('remote_playback_cast');
+    };
 
     function attachRemotePlaybackListeners() {
+        if (remoteListenersAttached) return;
+        const { hasRemotePlayback } = detectCapabilities();
         if (!hasRemotePlayback) return;
-
-        onRemoteConnecting = () => {
-            registerSignal('remote_playback_cast', {
-                message: 'Playback is unavailable while streaming to external displays.'
-            });
-        };
-        onRemoteConnect = () => {
-            registerSignal('remote_playback_cast', {
-                message: 'Playback is unavailable while streaming to external displays.'
-            });
-        };
-        onRemoteDisconnect = () => {
-            unregisterSignal('remote_playback_cast');
-        };
-
         try {
             videoElement.remote.addEventListener('connecting', onRemoteConnecting);
             videoElement.remote.addEventListener('connect', onRemoteConnect);
             videoElement.remote.addEventListener('disconnect', onRemoteDisconnect);
+            remoteListenersAttached = true;
         } catch (e) {
             console.warn('[CaptureGuard] Could not bind RemotePlayback listeners:', e);
         }
     }
 
     function detachRemotePlaybackListeners() {
-        if (hasRemotePlayback && videoElement && videoElement.remote) {
+        if (!remoteListenersAttached) return;
+        if (videoElement && videoElement.remote && typeof videoElement.remote.removeEventListener === 'function') {
             try {
-                if (onRemoteConnecting) videoElement.remote.removeEventListener('connecting', onRemoteConnecting);
-                if (onRemoteConnect) videoElement.remote.removeEventListener('connect', onRemoteConnect);
-                if (onRemoteDisconnect) videoElement.remote.removeEventListener('disconnect', onRemoteDisconnect);
+                videoElement.remote.removeEventListener('connecting', onRemoteConnecting);
+                videoElement.remote.removeEventListener('connect', onRemoteConnect);
+                videoElement.remote.removeEventListener('disconnect', onRemoteDisconnect);
             } catch (e) {}
         }
+        remoteListenersAttached = false;
+    }
+
+    // ─── E. Contextual Telemetry (Never triggers confirmed capture) ──────────
+
+    function emitContextual(eventType, source, details = {}) {
+        if (destroyed || !isRunning) return;
+        const now = Date.now();
+        const last = contextualThrottle.get(eventType) || 0;
+        if (now - last < 5000) return; // Prevent excessive reporting
+        contextualThrottle.set(eventType, now);
+
+        const eventObj = buildStructuredEvent(eventType, source, SIGNAL_CLASSIFICATIONS.CONTEXTUAL_SIGNAL, {
+            details
+        });
+        emitDetectionEvent(eventObj);
+        if (typeof onContextualSignal === 'function') {
+            try {
+                onContextualSignal(eventObj);
+            } catch (e) {}
+        }
+    }
+
+    const onVisibilityChange = () => {
+        const state = typeof document !== 'undefined' ? document.visibilityState : 'unknown';
+        emitContextual(DETECTION_EVENT_TYPES.CONTEXTUAL_VISIBILITY_CHANGE, 'visibilitychange', { visibilityState: state });
+    };
+
+    const onWindowBlur = () => {
+        emitContextual(DETECTION_EVENT_TYPES.CONTEXTUAL_FOCUS_CHANGE, 'window.blur', { focused: false });
+    };
+
+    const onWindowFocus = () => {
+        emitContextual(DETECTION_EVENT_TYPES.CONTEXTUAL_FOCUS_CHANGE, 'window.focus', { focused: true });
+    };
+
+    function attachContextualListeners() {
+        if (contextualListenersAttached) return;
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', onVisibilityChange);
+        }
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('blur', onWindowBlur);
+            window.addEventListener('focus', onWindowFocus);
+        }
+        contextualListenersAttached = true;
+    }
+
+    function detachContextualListeners() {
+        if (!contextualListenersAttached) return;
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        }
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+            window.removeEventListener('blur', onWindowBlur);
+            window.removeEventListener('focus', onWindowFocus);
+        }
+        contextualListenersAttached = false;
+        contextualThrottle.clear();
     }
 
     // ─── Warning Overlay UI ──────────────────────────────────────────────────
@@ -451,17 +816,13 @@ export function createCaptureGuard({
                     <line x1="7" y1="2" x2="7" y2="22"></line>
                     <line x1="17" y1="2" x2="17" y2="22"></line>
                     <line x1="2" y1="12" x2="22" y2="12"></line>
-                    <line x1="2" y1="7" x2="7" y2="7"></line>
-                    <line x1="2" y1="17" x2="7" y2="17"></line>
-                    <line x1="17" y1="17" x2="22" y2="17"></line>
-                    <line x1="17" y1="7" x2="22" y2="7"></line>
                 </svg>
             </div>
             <div class="vf-cg-title" style="font-size: 18px; font-weight: 600; color: #f9fafb; margin-bottom: 8px;">
                 Playback Unavailable
             </div>
             <div class="vf-cg-msg" style="font-size: 14px; color: #9ca3af; max-width: 420px; line-height: 1.5;">
-                Playback is unavailable while screen capture is active.
+                Protected content detected. Playback has been temporarily paused for security.
             </div>
             <div style="font-size: 12px; color: #6b7280; margin-top: 14px;">
                 Please stop screen recording or display sharing to continue.
@@ -481,7 +842,9 @@ export function createCaptureGuard({
         const overlay = ensureOverlayExists();
         if (!overlay) return;
 
-        const msgEl = overlay.querySelector('.vf-cg-msg');
+        const msgEl = (typeof overlay.querySelector === 'function')
+            ? (overlay.querySelector('.vf-cg-msg') || overlay.querySelector('#cg-desc'))
+            : null;
         if (msgEl && message) {
             msgEl.textContent = message;
         }
@@ -490,17 +853,23 @@ export function createCaptureGuard({
     }
 
     function hideWarningOverlay() {
-        if (internalOverlay) {
+        if (internalOverlay && internalOverlay.style) {
             internalOverlay.style.display = 'none';
         }
+    }
+
+    function releaseProtectionSurface() {
+        if (videoElement && enforcePauseHandler && typeof videoElement.removeEventListener === 'function') {
+            videoElement.removeEventListener('play', enforcePauseHandler, true);
+            enforcePauseHandler = null;
+        }
+        hideWarningOverlay();
+        restoreTargets();
     }
 
     // ─── Public API ──────────────────────────────────────────────────────────
 
     return {
-        /**
-         * Starts the capture guard monitoring listeners.
-         */
         start() {
             if (destroyed || isRunning) return;
             isRunning = true;
@@ -508,111 +877,348 @@ export function createCaptureGuard({
             attachDisplayMediaHook();
             attachPrintListeners();
             attachRemotePlaybackListeners();
+            attachContextualListeners();
 
+            const { hasMediaDevices, hasRemotePlayback } = detectCapabilities();
             if (!hasMediaDevices && !hasRemotePlayback) {
-                // If browser has neither display media nor remote playback
                 transitionTo(CAPTURE_STATES.NORMAL, { supportedSignals: ['beforeprint'] });
             } else {
                 transitionTo(CAPTURE_STATES.NORMAL);
             }
         },
 
-        /**
-         * Stops active monitoring without destroying the guard instance.
-         */
         stop() {
             if (destroyed || !isRunning) return;
             isRunning = false;
 
             clearTimeout(debounceTimer);
+            debounceTimer = null;
+            activeSignals.clear();
+
             detachDisplayMediaHook();
             detachPrintListeners();
             detachRemotePlaybackListeners();
+            detachContextualListeners();
 
             if (currentState === CAPTURE_STATES.CAPTURE_ACTIVE) {
-                transitionTo(CAPTURE_STATES.CAPTURE_CLEARED);
+                transitionTo(CAPTURE_STATES.CAPTURE_CLEARED, { stopped: true });
+            } else {
+                releaseProtectionSurface();
+                hasEmittedForensicEventForEpisode = false;
             }
+            transitionTo(CAPTURE_STATES.IDLE, { stopped: true });
         },
 
-        /**
-         * Completely destroys the guard, restores all wrapped methods, and removes DOM elements.
-         */
+        reinitialize() {
+            if (isRunning) {
+                this.stop();
+            }
+            if (destroyed) {
+                destroyed = false;
+                transitionTo(CAPTURE_STATES.IDLE, { reinitialized: true });
+            }
+            this.start();
+        },
+
         destroy() {
             if (destroyed) return;
-            destroyed = true;
             isRunning = false;
 
             clearTimeout(debounceTimer);
+            debounceTimer = null;
+            activeSignals.clear();
+
             detachDisplayMediaHook();
             detachPrintListeners();
             detachRemotePlaybackListeners();
-
-            if (videoElement && enforcePauseHandler) {
-                videoElement.removeEventListener('play', enforcePauseHandler, true);
-                enforcePauseHandler = null;
-            }
+            detachContextualListeners();
+            releaseProtectionSurface();
 
             if (createdOwnOverlay && internalOverlay && internalOverlay.parentElement) {
                 internalOverlay.parentElement.removeChild(internalOverlay);
                 internalOverlay = null;
-            } else if (internalOverlay) {
-                internalOverlay.style.display = 'none';
+                createdOwnOverlay = false;
             }
 
-            if (videoElement && videoElement.style) {
-                videoElement.style.opacity = '1';
-                videoElement.style.visibility = 'visible';
-            }
-
-            activeSignals.clear();
-            activeMediaTracks.clear();
+            hasEmittedForensicEventForEpisode = false;
+            destroyed = true;
+            transitionTo(CAPTURE_STATES.DESTROYED);
         },
 
-        /**
-         * Returns current guard state.
-         */
         getState() {
             return currentState;
         },
 
-        /**
-         * Returns set of active capture signals.
-         */
-        getActiveSignals() {
-            return Array.from(activeSignals);
+        isRunning() {
+            return isRunning;
         },
 
-        /**
-         * Clears any active capture state back to cleared / normal.
-         */
+        getPolicy() {
+            return resolvedPolicy;
+        },
+
+        getActiveSignals() {
+            return Array.from(activeSignals.keys());
+        },
+
         clearCapture() {
-            if (destroyed) return;
+            if (destroyed || !isRunning) return;
             activeSignals.clear();
             clearTimeout(debounceTimer);
+            debounceTimer = null;
             transitionTo(CAPTURE_STATES.CAPTURE_CLEARED, { manualClear: true });
         },
 
-        /**
-         * Development / Test trigger to simulate CAPTURE_ACTIVE and verify the entire
-         * response layer without requiring an actual screen recorder.
-         * Inaccessible in production builds unless devMode is true.
-         */
         simulateCapture(active, metadata = {}) {
             if (!devMode) {
                 console.warn('[CaptureGuard] simulateCapture ignored: devMode is disabled.');
                 return false;
             }
+            if (destroyed || !isRunning) {
+                return false;
+            }
 
             if (active) {
                 registerSignal('dev_simulation', {
+                    isSimulated: true,
+                    detectionEventType: DETECTION_EVENT_TYPES.DISPLAY_CAPTURE_DETECTED,
+                    detectionSource: 'devSimulation',
+                    classification: SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
                     message: 'Playback is unavailable while screen capture is active. [DEV DEMO]',
                     metadata
                 });
             } else {
-                unregisterSignal('dev_simulation', { metadata });
+                unregisterSignal('dev_simulation', { isSimulated: true, metadata });
             }
 
             return true;
+        },
+
+        /**
+         * Controlled internal interface for OS Screen Recorder Simulation.
+         * Never invokes genuine browser detection pathways and never emits
+         * events to the genuine backend forensic pipeline (skipForensicReport: true).
+         */
+        triggerSimulatedOSCapture(active, simDetails = {}) {
+            if (!devMode || destroyed || !isRunning) {
+                return false;
+            }
+            const signalName = 'simulated_os_capture';
+            if (active) {
+                const payload = {
+                    isSimulated: true,
+                    skipForensicReport: true,
+                    detectionEventType: DETECTION_EVENT_TYPES.SIMULATED_OS_CAPTURE,
+                    detectionSource: 'security_lab_simulator',
+                    classification: SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
+                    message: 'SIMULATED OS RECORDING — DEVELOPMENT DEMONSTRATION. Playback has been temporarily paused.',
+                    metadata: {
+                        episodeId: simDetails.episodeId || null,
+                        simulatedLabel: 'SIMULATED OS RECORDING — DEVELOPMENT DEMONSTRATION',
+                        ...(simDetails.metadata || {})
+                    }
+                };
+                // If protection is already active from a genuine capture signal,
+                // register ownership in activeSignals and emit the simulated event
+                // without clearing or altering the genuine capture state.
+                if (currentState === CAPTURE_STATES.CAPTURE_ACTIVE) {
+                    activeSignals.set(signalName, payload);
+                    emitDetectionEvent(
+                        buildStructuredEvent(
+                            DETECTION_EVENT_TYPES.SIMULATED_OS_CAPTURE,
+                            'security_lab_simulator',
+                            SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
+                            {
+                                isSimulated: true,
+                                protectionResponse: getActiveResponseActions(payload),
+                                details: payload.metadata
+                            }
+                        )
+                    );
+                } else {
+                    registerSignal(signalName, payload);
+                }
+            } else {
+                if (!activeSignals.has(signalName)) {
+                    return false;
+                }
+                unregisterSignal(signalName, {
+                    isSimulated: true,
+                    clearedSignal: signalName,
+                    metadata: simDetails.metadata || {}
+                });
+            }
+            return true;
         }
     };
+}
+
+/**
+ * Checks whether the current host is an approved local development host.
+ * Never allows query-parameter bypasses in production.
+ */
+export function isApprovedDevHost(approvedHosts = ['localhost', '127.0.0.1', '::1']) {
+    try {
+        if (typeof window === 'undefined' || !window.location) return false;
+        const h = String(window.location.hostname || '').toLowerCase();
+        return approvedHosts.includes(h);
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Development-only OS Screen Recorder Simulation Controller.
+ * Refuses activation in production builds or unapproved hosts, maintains an
+ * independent simulation episode ID and local-only history, and delegates all
+ * playback/concealment protection to the existing CaptureGuard instance.
+ */
+export function createOSRecorderSimulationController({
+    captureGuard,
+    enabled = false,
+    isProd = false,
+    approvedHosts = ['localhost', '127.0.0.1', '::1']
+} = {}) {
+    let simState = OS_SIMULATION_STATES.READY;
+    let isActive = false;
+    let episodeCounter = 0;
+    let currentEpisodeId = null;
+    let lastEvent = null;
+    const history = [];
+    const listeners = new Set();
+
+    function notify() {
+        const snapshot = getStatus();
+        listeners.forEach((fn) => {
+            try { fn(snapshot); } catch (e) {}
+        });
+    }
+
+    function canActivate() {
+        if (isProd) {
+            return { allowed: false, reason: 'OS recorder simulation is disabled in production builds.' };
+        }
+        if (!enabled) {
+            return { allowed: false, reason: 'Development simulation is not enabled.' };
+        }
+        if (!isApprovedDevHost(approvedHosts)) {
+            return { allowed: false, reason: 'OS recorder simulation is restricted to approved development hosts.' };
+        }
+        if (!captureGuard || typeof captureGuard.triggerSimulatedOSCapture !== 'function') {
+            return { allowed: false, reason: 'CaptureGuard instance is unavailable.' };
+        }
+        if (!captureGuard.isRunning || !captureGuard.isRunning()) {
+            return { allowed: false, reason: 'CaptureGuard is not running.' };
+        }
+        return { allowed: true };
+    }
+
+    function getStatus() {
+        return {
+            state: simState,
+            isActive,
+            episodeId: currentEpisodeId,
+            lastEvent,
+            protectionState: captureGuard && typeof captureGuard.getState === 'function'
+                ? captureGuard.getState()
+                : CAPTURE_STATES.UNSUPPORTED,
+            history: history.slice()
+        };
+    }
+
+    return {
+        startOSRecorderSimulation() {
+            const check = canActivate();
+            if (!check.allowed) {
+                return { ok: false, reason: check.reason };
+            }
+            if (isActive) {
+                return { ok: false, reason: 'Simulation is already active.', episodeId: currentEpisodeId };
+            }
+
+            episodeCounter += 1;
+            currentEpisodeId = `sim-os-${episodeCounter}-${Date.now()}`;
+            isActive = true;
+            simState = OS_SIMULATION_STATES.SIMULATING;
+
+            const event = {
+                eventType: DETECTION_EVENT_TYPES.SIMULATED_OS_CAPTURE,
+                classification: SIGNAL_CLASSIFICATIONS.SIMULATED_EVENT,
+                detectionSource: 'security_lab_simulator',
+                label: 'SIMULATED OS RECORDING — DEVELOPMENT DEMONSTRATION',
+                isSimulated: true,
+                episodeId: currentEpisodeId,
+                timestamp: new Date().toISOString()
+            };
+            lastEvent = event;
+            history.unshift(event);
+            if (history.length > 20) history.pop();
+
+            const triggered = captureGuard.triggerSimulatedOSCapture(true, { episodeId: currentEpisodeId });
+            if (!triggered) {
+                isActive = false;
+                simState = OS_SIMULATION_STATES.READY;
+                notify();
+                return { ok: false, reason: 'Failed to activate CaptureGuard simulation.' };
+            }
+
+            simState = OS_SIMULATION_STATES.PROTECTION_ACTIVE;
+            notify();
+            return { ok: true, episodeId: currentEpisodeId, event };
+        },
+
+        stopOSRecorderSimulation() {
+            if (!isActive) {
+                return { ok: false, reason: 'Simulation is not active.' };
+            }
+            isActive = false;
+            simState = OS_SIMULATION_STATES.STOPPED;
+
+            if (captureGuard && typeof captureGuard.triggerSimulatedOSCapture === 'function') {
+                captureGuard.triggerSimulatedOSCapture(false, { episodeId: currentEpisodeId });
+            }
+            notify();
+            return { ok: true, episodeId: currentEpisodeId };
+        },
+
+        syncProtectionState() {
+            if (isActive && captureGuard && captureGuard.getState() === CAPTURE_STATES.CAPTURE_ACTIVE) {
+                simState = OS_SIMULATION_STATES.PROTECTION_ACTIVE;
+            }
+            notify();
+        },
+
+        subscribe(fn) {
+            if (typeof fn !== 'function') return () => {};
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+        },
+
+        destroy() {
+            if (isActive) {
+                this.stopOSRecorderSimulation();
+            }
+            listeners.clear();
+        },
+
+        getStatus
+    };
+}
+
+/**
+ * Serializes the canonical CaptureGuard engine for embedding into standalone
+ * HTML players generated by verifyFluxEngine.js without runtime imports.
+ */
+export function getCaptureGuardStandaloneScript() {
+    return [
+        `var CAPTURE_STATES = ${JSON.stringify(CAPTURE_STATES)};`,
+        `var DETECTION_EVENT_TYPES = ${JSON.stringify(DETECTION_EVENT_TYPES)};`,
+        `var SIGNAL_CLASSIFICATIONS = ${JSON.stringify(SIGNAL_CLASSIFICATIONS)};`,
+        `var DEFAULT_PROTECTION_POLICY = ${JSON.stringify(DEFAULT_PROTECTION_POLICY)};`,
+        `var OS_SIMULATION_STATES = ${JSON.stringify(OS_SIMULATION_STATES)};`,
+        isApprovedDevHost.toString(),
+        getDisplayMediaHookManager.toString(),
+        createCaptureGuard.toString(),
+        createOSRecorderSimulationController.toString()
+    ].join('\n');
 }

@@ -49,9 +49,10 @@
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
+import { getCaptureGuardStandaloneScript } from './captureGuard.js';
 // fetchFile removed — we use WORKERFS mount for zero-copy input instead
 
-let ffmpeg = new FFmpeg();
+let ffmpeg = typeof window !== 'undefined' ? new FFmpeg() : null;
 
 const loadFFmpegInstance = async (inst) => {
     if (inst.loaded) return;
@@ -707,7 +708,7 @@ export const generateSmartAsset = async (data, assetID, vaultBaseUrl, ingestToke
 // BRICK_FILE, SEGMENT_SIZE, BRICK_TOTAL_SIZE). No brick data, no manifest.
 // The player fetches encrypted segments from .bin via HTTP Range requests.
 
-function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
+export function generateHtmlPlayer({ fileName, assetID, vaultUrl, codec, audioCodec,
                                encKeysB64, segmentCount, segmentSize,
                                brickFile, brickTotalSize }) {
     const cleanTitle = (fileName || 'Video').replace(/\.[^./\\]+$/, '');
@@ -1687,74 +1688,22 @@ window.addEventListener('keydown', function(e) {
         updateVolumeUI();
     }
 });
-// ── Capture Guard Layer ───────────────────────────────────────────────────────
-var isDevEnvironment = (function() {
+// ── Capture Guard Layer (Canonical Engine from src/utils/captureGuard.js) ────
+${getCaptureGuardStandaloneScript()}
+
+var isProdBuild = ${typeof import.meta !== 'undefined' && Boolean(import.meta.env && import.meta.env.PROD)};
+var isDevEnvironment = !isProdBuild && isApprovedDevHost();
+
+var captureState = CAPTURE_STATES.NORMAL;
+window.VF_CAPTURE_STATE = captureState;
+
+async function reportCaptureForensicEvent(payload) {
     try {
-        var h = window.location.hostname;
-        return h === 'localhost' || h === '127.0.0.1' || window.location.search.indexOf('vf_capture_demo=1') !== -1;
-    } catch(e) { return false; }
-})();
-
-var captureState = 'NORMAL';
-var captureOverlay = document.getElementById('capture-guard-overlay');
-var cgDesc = document.getElementById('cg-desc');
-var activeCaptureSignals = {};
-var captureDebounceTimer = null;
-var forensicCaptureSentForEpisode = false;
-
-function setCaptureState(newState, details) {
-    if (captureState === newState) return;
-    captureState = newState;
-    window.VF_CAPTURE_STATE = newState;
-
-    if (newState === 'CAPTURE_ACTIVE') {
-        // 1. Immediately pause video
-        try { player.pause(); } catch(e) {}
-        // 2. Hide/blank video rendering surface and canvas
-        player.style.opacity = '0';
-        player.style.visibility = 'hidden';
-        if (forensicWatermark) {
-            forensicWatermark.pause();
-            forensicWatermark.blank();
+        var meta = (payload && payload.metadata) ? payload.metadata : {};
+        var signal = meta.signal || 'unknown_signal';
+        if ((payload && payload.isSimulated) || meta.isSimulated || signal === 'dev_simulation') {
+            return;
         }
-        if (compositorCanvas) compositorCanvas.style.visibility = 'hidden';
-        bufferSpinner.style.display = 'none';
-        centerPlayBtn.style.display = 'none';
-        // 3. Display user warning overlay
-        if (details && details.message && cgDesc) cgDesc.textContent = details.message;
-        if (captureOverlay) captureOverlay.style.display = 'flex';
-
-        // 4. Send forensic event exactly once per capture episode
-        if (!forensicCaptureSentForEpisode) {
-            forensicCaptureSentForEpisode = true;
-            reportCaptureForensicEvent(details || {});
-        }
-    } else if (newState === 'CAPTURE_CLEARED') {
-        // Remove overlay, restore canvas surface, but keep safely paused
-        if (captureOverlay) captureOverlay.style.display = 'none';
-        if (compositorCanvas) {
-            compositorCanvas.style.visibility = 'visible';
-            if (forensicWatermark) forensicWatermark.renderFrame();
-        }
-        player.style.visibility = 'visible';
-        try { player.pause(); } catch(e) {}
-        forensicCaptureSentForEpisode = false;
-        if (!isInitialized) {
-            centerPlayBtn.style.display = 'flex';
-        }
-    } else if (newState === 'NORMAL') {
-        if (captureOverlay) captureOverlay.style.display = 'none';
-        if (compositorCanvas) {
-            compositorCanvas.style.visibility = 'visible';
-            if (forensicWatermark && !player.paused) forensicWatermark.resume();
-        }
-        player.style.visibility = 'visible';
-        forensicCaptureSentForEpisode = false;
-    }
-}
-
-async function reportCaptureForensicEvent(details) {
-    try {
         var body = {
             assetID: ASSET_ID,
             sessionID: SESSION_ID,
@@ -1762,12 +1711,18 @@ async function reportCaptureForensicEvent(details) {
             checkpoint: player ? Math.floor(player.currentTime || 0) : 0,
             viewerURL: window.location.href,
             captureEvent: {
-                signal: details.signal || 'unknown_signal',
-                riskScore: 80,
+                episodeId: (payload && payload.episodeId) || meta.episodeId || null,
+                eventType: (payload && payload.captureEventType) || meta.captureEventType || 'display_capture_detected',
+                detectionSource: (payload && payload.detectionSource) || signal,
+                classification: (payload && payload.classification) || meta.classification || 'confirmed_browser_signal',
+                protectionResponse: (payload && payload.protectionResponse) || [],
+                isSimulated: false,
+                signal: signal,
+                riskScore: (payload && payload.riskScore) || 80,
                 metadata: {
-                    rule: 'screen_capture_detected',
-                    timestamp: new Date().toISOString(),
-                    details: details.metadata || {}
+                    rule: meta.rule || 'screen_capture_detected',
+                    timestamp: meta.timestamp || new Date().toISOString(),
+                    details: meta.details || {}
                 }
             }
         };
@@ -1781,106 +1736,76 @@ async function reportCaptureForensicEvent(details) {
     }
 }
 
-function registerCaptureSignal(name, data) {
-    activeCaptureSignals[name] = data || true;
-    clearTimeout(captureDebounceTimer);
-    if (captureState === 'NORMAL') {
-        setCaptureState('CAPTURE_SUSPECTED', { signal: name, ...(data || {}) });
-    }
-    captureDebounceTimer = setTimeout(function() {
-        if (Object.keys(activeCaptureSignals).length > 0) {
-            setCaptureState('CAPTURE_ACTIVE', { signal: name, ...(data || {}) });
-        }
-    }, 150);
-}
-
-function unregisterCaptureSignal(name) {
-    delete activeCaptureSignals[name];
-    clearTimeout(captureDebounceTimer);
-    if (Object.keys(activeCaptureSignals).length === 0) {
-        captureDebounceTimer = setTimeout(function() {
-            if (Object.keys(activeCaptureSignals).length === 0) {
-                setCaptureState('CAPTURE_CLEARED', { clearedSignal: name });
-            }
-        }, 150);
-    }
-}
-
-function initCaptureGuard() {
-    // 1. getDisplayMedia monitoring in page context
-    if (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
-        var origGDM = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-        navigator.mediaDevices.getDisplayMedia = async function(constraints) {
-            var stream = await origGDM(constraints);
-            try {
-                var tracks = stream.getVideoTracks();
-                tracks.forEach(function(track) {
-                    registerCaptureSignal('display_media_stream', {
-                        trackLabel: track.label,
-                        displaySurface: (track.getSettings && track.getSettings().displaySurface) || 'unknown'
-                    });
-                    function onEnd() {
-                        track.removeEventListener('ended', onEnd);
-                        unregisterCaptureSignal('display_media_stream');
-                    }
-                    track.addEventListener('ended', onEnd);
-                });
-            } catch(e) {}
-            return stream;
+var captureGuard = createCaptureGuard({
+    videoElement: player,
+    containerElement: document.getElementById('player-wrap'),
+    overlayElement: document.getElementById('capture-guard-overlay'),
+    watermarkElements: [document.getElementById('wm-s'), document.getElementById('wm-d')],
+    devMode: isDevEnvironment,
+    getSessionInfo: function() {
+        return {
+            assetID: ASSET_ID,
+            sessionID: SESSION_ID,
+            copyID: window.VF_COPY_ID || null
         };
+    },
+    onStateChange: function(newState) {
+        captureState = newState;
+        window.VF_CAPTURE_STATE = newState;
+        if (typeof window.VF_UPDATE_CAPTURE_PANEL === 'function') window.VF_UPDATE_CAPTURE_PANEL();
+    },
+    onDetectionEvent: function(evt) {
+        window.VF_LAST_CAPTURE_EVENT = evt;
+        if (typeof window.VF_UPDATE_CAPTURE_PANEL === 'function') window.VF_UPDATE_CAPTURE_PANEL();
+        if (evt && evt.eventType === DETECTION_EVENT_TYPES.PRINT_ATTEMPT) {
+            if (forensicWatermark) {
+                forensicWatermark.pause();
+                forensicWatermark.blank();
+            }
+            if (compositorCanvas) compositorCanvas.style.visibility = 'hidden';
+        }
+    },
+    onCaptureDetected: function() {
+        if (forensicWatermark) {
+            forensicWatermark.pause();
+            forensicWatermark.blank();
+        }
+        if (compositorCanvas) compositorCanvas.style.visibility = 'hidden';
+        bufferSpinner.style.display = 'none';
+        centerPlayBtn.style.display = 'none';
+    },
+    onCaptureCleared: function() {
+        if (compositorCanvas) {
+            compositorCanvas.style.visibility = 'visible';
+            if (forensicWatermark) forensicWatermark.renderFrame();
+        }
+        if (!isInitialized) {
+            centerPlayBtn.style.display = 'flex';
+        }
+    },
+    onForensicEvent: function(payload) {
+        reportCaptureForensicEvent(payload);
     }
-
-    // 2. Print / PDF rasterization
-    window.addEventListener('beforeprint', function() {
-        registerCaptureSignal('print_rasterization', {
-            message: 'Playback is unavailable while printing or saving as PDF.'
-        });
-    });
+});
+if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('afterprint', function() {
-        unregisterCaptureSignal('print_rasterization');
-    });
-
-    // 3. Remote Playback / Casting
-    if (player && player.remote) {
-        try {
-            player.remote.addEventListener('connecting', function() {
-                registerCaptureSignal('remote_playback_cast', {
-                    message: 'Playback is unavailable while streaming to external displays.'
-                });
-            });
-            player.remote.addEventListener('connect', function() {
-                registerCaptureSignal('remote_playback_cast', {
-                    message: 'Playback is unavailable while streaming to external displays.'
-                });
-            });
-            player.remote.addEventListener('disconnect', function() {
-                unregisterCaptureSignal('remote_playback_cast');
-            });
-        } catch(e) {}
-    }
-
-    // 4. Enforce pause underneath overlay
-    player.addEventListener('play', function() {
-        if (captureState === 'CAPTURE_ACTIVE') {
-            try { player.pause(); } catch(e) {}
+        if (captureState !== CAPTURE_STATES.CAPTURE_ACTIVE && compositorCanvas) {
+            compositorCanvas.style.visibility = 'visible';
+            if (forensicWatermark) forensicWatermark.renderFrame();
         }
-    }, true);
-
-    // 5. Dev Test Trigger (only active in development environment)
-    if (isDevEnvironment) {
-        window.VF_TRIGGER_CAPTURE_TEST = function(active, reason) {
-            if (active) {
-                registerCaptureSignal('dev_simulation', {
-                    message: 'Playback is unavailable while screen capture is active. [DEMO MODE]',
-                    metadata: { reason: reason || 'manual_test_trigger' }
-                });
-            } else {
-                unregisterCaptureSignal('dev_simulation');
-            }
-        };
-    }
+    });
 }
-initCaptureGuard();
+captureGuard.start();
+window.VF_CAPTURE_GUARD = captureGuard;
+
+if (!isProdBuild && isDevEnvironment) {
+    var osSimController = createOSRecorderSimulationController({
+        captureGuard: captureGuard,
+        enabled: true,
+        isProd: isProdBuild
+    });
+    window.VF_OS_SIMULATOR = osSimController;
+}
 
 // ── Forensic Watermark Compositor Layer (Architecture B) ──────────────────────
 var FORENSIC_WATERMARK_ENABLED = true;

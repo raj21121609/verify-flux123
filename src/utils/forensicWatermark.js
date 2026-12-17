@@ -560,6 +560,118 @@ export function extractCellCorrelations(rgba, width, height) {
 }
 
 /**
+ * Multi-frame temporal accumulation + soft-decision error correction extractor.
+ * Accumulates soft DSSS correlations across N sampled video frames to survive
+ * H.264/VP8/VP9 re-encoding, scaling, and browser screen recording.
+ */
+export function extractWatermarkFromFrames(frames, {
+    hypotheses = CROP_HYPOTHESES,
+    allowSingleBitCorrection = true,
+    minSyncScoreForCorrection = 0.08
+} = {}) {
+    if (!Array.isArray(frames) || frames.length === 0) {
+        return {
+            detected: false,
+            status: 'not_found',
+            recoveredCopyId: null,
+            confidence: 0,
+            syncMatch: false,
+            crcMatch: false,
+            errorCorrectedBits: 0,
+            framesAnalyzed: 0,
+            bestHypothesis: null,
+            error: 'No frames provided'
+        };
+    }
+
+    const accumulatedScores = new Float64Array(TOTAL_PAYLOAD_BITS);
+    let bestHyp = hypotheses[0];
+    let bestSyncScore = -Infinity;
+
+    for (let i = 0; i < frames.length; i++) {
+        const frame = frames[i];
+        if (!frame || !frame.rgba || !frame.width || !frame.height) continue;
+
+        let hypToUse = bestHyp;
+        let residual = null;
+
+        if (i === 0) {
+            const search = findBestCropHypothesis(frame.rgba, frame.width, frame.height, hypotheses);
+            bestHyp = search.bestHypothesis;
+            bestSyncScore = search.bestSyncScore;
+            residual = search.residual;
+            hypToUse = bestHyp;
+        }
+
+        const { bitScores } = extractMultiRegionCorrelations(
+            frame.rgba,
+            frame.width,
+            frame.height,
+            hypToUse,
+            residual
+        );
+
+        for (let b = 0; b < TOTAL_PAYLOAD_BITS; b++) {
+            accumulatedScores[b] += bitScores[b];
+        }
+    }
+
+    const avgScores = new Float64Array(TOTAL_PAYLOAD_BITS);
+    const bits = new Uint8Array(TOTAL_PAYLOAD_BITS);
+    let marginSum = 0;
+    for (let b = 0; b < TOTAL_PAYLOAD_BITS; b++) {
+        avgScores[b] = accumulatedScores[b] / frames.length;
+        bits[b] = avgScores[b] >= 0 ? 1 : 0;
+        marginSum += Math.abs(avgScores[b]);
+    }
+    const meanMargin = marginSum / TOTAL_PAYLOAD_BITS;
+
+    let decoded = decodeBitsToPayload(bits);
+    let errorCorrectedBits = 0;
+
+    // Soft-decision Chase-1 error correction on the weakest-margin payload bit
+    // only when SYNC already matched above noise floor.
+    if (!decoded.valid && allowSingleBitCorrection && decoded.syncMatch && bestSyncScore >= minSyncScoreForCorrection) {
+        const ranked = [];
+        for (let b = 16; b < TOTAL_PAYLOAD_BITS - 8; b++) {
+            ranked.push({ idx: b, mag: Math.abs(avgScores[b]) });
+        }
+        ranked.sort((a, b) => a.mag - b.mag);
+
+        const maxCandidates = Math.min(8, ranked.length);
+        for (let k = 0; k < maxCandidates; k++) {
+            const candidateBits = new Uint8Array(bits);
+            const flipIdx = ranked[k].idx;
+            candidateBits[flipIdx] = candidateBits[flipIdx] === 1 ? 0 : 1;
+            const attempt = decodeBitsToPayload(candidateBits);
+            if (attempt.valid) {
+                decoded = attempt;
+                errorCorrectedBits = 1;
+                break;
+            }
+        }
+    }
+
+    const rawConfidence = Math.min(1, Math.max(0, meanMargin / 0.35));
+    const confidence = decoded.valid
+        ? Number(Math.max(0.5, rawConfidence).toFixed(3))
+        : Number((decoded.syncMatch ? Math.min(0.49, rawConfidence) : 0).toFixed(3));
+
+    return {
+        detected: Boolean(decoded.valid),
+        status: decoded.valid ? 'recovered' : (decoded.syncMatch ? 'partial_recovery' : 'not_found'),
+        recoveredCopyId: decoded.valid ? decoded.copyId : null,
+        confidence,
+        syncMatch: Boolean(decoded.syncMatch),
+        crcMatch: Boolean(decoded.crcMatch),
+        errorCorrectedBits,
+        framesAnalyzed: frames.length,
+        bestHypothesis: bestHyp ? bestHyp.name : null,
+        error: decoded.error || null
+    };
+}
+
+/**
  * Creates the production forensic watermark compositor instance for the player.
  */
 export function createForensicWatermark({

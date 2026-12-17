@@ -7,6 +7,7 @@ import Landing from './pages/Landing';
 import LoginPage from './pages/LoginPage';
 
 const AppShell = lazy(() => import('./pages/AppShell'));
+const EmbedPlayer = lazy(() => import('./pages/EmbedPlayer'));
 
 function Loader() {
     return (
@@ -46,6 +47,7 @@ function AppInner() {
             <Routes>
                 <Route path="/" element={<Landing />} />
                 <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
+                <Route path="/embed/:assetId" element={<EmbedPlayer />} />
                 <Route path="/app/*" element={<RequireAuth><AppShell /></RequireAuth>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

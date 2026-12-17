@@ -77,15 +77,24 @@ const server = http.createServer(async (req, res) => {
         }
 
         const rel = url.pathname.replace(/^\/api\//, '').replace(/\/+$/, '');
-        const candidate = path.resolve(apiDir, `${rel}.js`);
-        if (!candidate.startsWith(apiDir + path.sep) || !fs.existsSync(candidate)) {
-            return res.status(404).json({ error: `API route not found: ${url.pathname}` });
-        }
-
         const query = {};
         for (const [k, v] of url.searchParams.entries()) {
             query[k] = v;
         }
+
+        let candidate = path.resolve(apiDir, `${rel}.js`);
+        if (rel === 'v1' || rel.startsWith('v1/')) {
+            candidate = path.resolve(apiDir, 'v1.js');
+            query.__path = rel === 'v1' ? '' : rel.slice(3);
+        } else if (rel === 'dashboard/asset' && !fs.existsSync(candidate)) {
+            candidate = path.resolve(apiDir, 'dashboard.js');
+            query.__asset = '1';
+        }
+
+        if (!candidate.startsWith(apiDir + path.sep) || !fs.existsSync(candidate)) {
+            return res.status(404).json({ error: `API route not found: ${url.pathname}` });
+        }
+
         req.query = query;
         req.body = ['POST', 'PUT', 'PATCH'].includes(req.method || '')
             ? await readBody(req)

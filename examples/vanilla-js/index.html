@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>VerifyFlux Vanilla JS Example</title>
+</head>
+<body style="font-family: system-ui; max-width: 820px; margin: 40px auto; padding: 0 16px;">
+  <h1>Course Lesson (Vanilla JS + @verifyflux/sdk)</h1>
+  <div id="video-player" style="width: 100%; min-height: 420px; background: #000; border-radius: 12px;"></div>
+  <div style="margin-top: 12px; display: flex; gap: 8px;">
+    <button id="play-btn">Play</button>
+    <button id="pause-btn">Pause</button>
+    <button id="destroy-btn">Destroy Session</button>
+  </div>
+
+  <script type="module">
+    import VerifyFlux from '../../packages/sdk/src/index.js';
+
+    const BACKEND_URL = 'http://localhost:4000';
+    const ASSET_ID = 'REPLACE_WITH_ASSET_UUID';
+    const PUBLISHABLE_KEY = 'vf_test_replace_me';
+
+    const authRes = await fetch(`${BACKEND_URL}/api/authorize-lesson`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assetId: ASSET_ID, userId: 'student_101' })
+    });
+    const { authorizationToken } = await authRes.json();
+
+    const vf = new VerifyFlux({
+      publishableKey: PUBLISHABLE_KEY,
+      apiBaseUrl: 'http://localhost:3000/api',
+      playerOrigin: 'http://localhost:5173'
+    });
+    await vf.initialize();
+
+    const player = await vf.createPlayer({
+      assetId: ASSET_ID,
+      authorization: authorizationToken,
+      container: '#video-player'
+    });
+
+    player.on('ready', () => console.log('Player ready'));
+    player.on('security_warning', (w) => console.warn('CaptureGuard warning:', w));
+    player.on('session_revoked', () => alert('Playback session revoked'));
+
+    document.getElementById('play-btn').onclick = () => player.play();
+    document.getElementById('pause-btn').onclick = () => player.pause();
+    document.getElementById('destroy-btn').onclick = () => player.destroy();
+  </script>
+</body>
+</html>

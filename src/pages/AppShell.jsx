@@ -121,6 +121,17 @@ export default function AppShell() {
       ),
     },
     {
+      id: 'developers',
+      path: '/app/developers',
+      label: 'Developers',
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+        </svg>
+      ),
+    },
+    {
       id: 'settings',
       path: '/app/settings',
       label: 'Settings & Billing',
@@ -521,6 +532,7 @@ export default function AppShell() {
             <Route path="/viewers" element={<Dashboard view="viewers" />} />
             <Route path="/analytics" element={<Dashboard view="analytics" />} />
             <Route path="/security" element={<Dashboard view="security" />} />
+            <Route path="/developers" element={<Dashboard view="developers" />} />
             <Route path="/api" element={<Dashboard view="api" />} />
             <Route path="/settings" element={<Dashboard view="settings" />} />
             <Route path="/upgrade" element={<PricingPage />} />

@@ -1,0 +1,171 @@
+openapi: 3.0.3
+info:
+  title: VerifyFlux Developer API
+  version: 1.0.0
+  description: >
+    Multi-tenant DRM video authorization, session lifecycle, forensic watermark verification,
+    and webhook delivery API. VerifyFlux never hosts, stores, or proxies customer videos.
+servers:
+  - url: https://verify-flux123.vercel.app/api/v1
+    description: Production Vault API
+  - url: http://localhost:3000/api/v1
+    description: Local Development API
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Publishable key (vf_live_* / vf_test_*) or Secret key (vf_sk_live_* / vf_sk_test_*)
+paths:
+  /keys/validate:
+    get:
+      summary: Validate API key and retrieve organization metadata
+      responses:
+        '200':
+          description: Valid API key
+        '401':
+          description: Invalid or revoked API key
+  /keys:
+    get:
+      summary: List API keys for organization (Secret key)
+      responses:
+        '200': { description: List of keys }
+    post:
+      summary: Create API key (Secret key; plaintext returned once)
+      responses:
+        '201': { description: Key created }
+  /keys/{id}/rotate:
+    post:
+      summary: Rotate API key and revoke previous key
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Rotated key }
+  /keys/{id}/revoke:
+    post:
+      summary: Revoke API key immediately
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Key revoked }
+  /assets:
+    post:
+      summary: Register encrypted asset metadata (brain + whitelist + storageUrl)
+      responses:
+        '201': { description: Asset registered }
+  /assets/{id}:
+    get:
+      summary: Retrieve asset metadata
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Asset metadata }
+    patch:
+      summary: Update asset whitelist, storageUrl, or fileName
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Asset updated }
+  /assets/{id}/revoke:
+    post:
+      summary: Global kill switch for an asset
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Asset killed }
+  /playback/authorize:
+    post:
+      summary: Issue short-lived signed playback authorization (Secret key only)
+      responses:
+        '200': { description: Signed vf_auth_* token }
+  /playback/validate:
+    post:
+      summary: Validate a playback authorization token
+      responses:
+        '200': { description: Valid token claims }
+  /playback/sessions:
+    post:
+      summary: Exchange authorization token for an active playback session
+      responses:
+        '200': { description: Session & Copy ID }
+  /playback/sessions/{id}/heartbeat:
+    post:
+      summary: Record 15s playback heartbeat
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Heartbeat recorded }
+  /playback/sessions/{id}/end:
+    post:
+      summary: End playback session
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Session ended }
+  /playback/sessions/{id}/revoke:
+    post:
+      summary: Revoke a single playback copy without killing the asset
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Copy revoked }
+  /forensics/events:
+    get:
+      summary: List forensic events for organization assets
+      responses:
+        '200': { description: Forensic events }
+  /forensics/attributions:
+    get:
+      summary: List verified watermark attributions
+      responses:
+        '200': { description: Verified attributions }
+  /webhooks:
+    get:
+      summary: List registered webhook endpoints
+      responses:
+        '200': { description: Webhook list }
+    post:
+      summary: Register webhook endpoint
+      responses:
+        '201': { description: Webhook created with signingSecret }
+  /webhooks/deliveries:
+    get:
+      summary: List webhook delivery logs
+      responses:
+        '200': { description: Delivery logs }
+  /logs:
+    get:
+      summary: List recent API request logs
+      responses:
+        '200': { description: Request logs }
+  /usage:
+    get:
+      summary: Retrieve organization usage metrics
+      responses:
+        '200': { description: Usage metrics }

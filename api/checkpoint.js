@@ -10,7 +10,44 @@ import { recordForensicEvent } from '../lib/forensicEvents.js';
 import { detectSessionStartAnomalies, detectGeographicalAnomalies } from '../lib/forensicAnomalies.js';
 import { resolveIpGeolocation } from '../lib/geoTrace.js';
 
-const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+let _supabase = null;
+function getSupabase() {
+    if (!_supabase && process.env.SUPABASE_URL && process.env.SUPABASE_KEY) {
+        _supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+    }
+    return _supabase;
+}
+const CAPTURE_DEDUP_WINDOW_MS = 30000;
+const recentCaptureReports = new Map();
+
+function isDuplicateCaptureReport(key, windowMs = CAPTURE_DEDUP_WINDOW_MS) {
+    const now = Date.now();
+    const prev = recentCaptureReports.get(key);
+    if (prev && now - prev < windowMs) return true;
+    if (recentCaptureReports.size > 500) {
+        const oldest = recentCaptureReports.keys().next().value;
+        if (oldest) recentCaptureReports.delete(oldest);
+    }
+    recentCaptureReports.set(key, now);
+    return false;
+}
+
+function isValidCaptureEvent(captureEvent) {
+    if (!captureEvent || typeof captureEvent !== 'object' || Array.isArray(captureEvent)) return false;
+    if (captureEvent.signal !== undefined && typeof captureEvent.signal !== 'string') return false;
+    if (captureEvent.eventType !== undefined && typeof captureEvent.eventType !== 'string') return false;
+    if (captureEvent.metadata !== undefined && (typeof captureEvent.metadata !== 'object' || Array.isArray(captureEvent.metadata))) return false;
+    return true;
+}
+
+function isSimulatedCapture(captureEvent) {
+    return Boolean(
+        captureEvent?.isSimulated ||
+        captureEvent?.signal === 'dev_simulation' ||
+        captureEvent?.metadata?.isSimulated ||
+        captureEvent?.classification === 'simulated_event'
+    );
+}
 
 export default async function handler(req, res) {
     // CORS must be first
@@ -31,7 +68,24 @@ export default async function handler(req, res) {
 
         // Handle capture guard forensic notification before session creation
         if (!sessionID && captureEvent) {
-            const signal = captureEvent.signal || 'unknown_signal';
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assetID)) {
+                return res.status(400).json({ error: 'Invalid assetID' });
+            }
+            if (!isValidCaptureEvent(captureEvent)) {
+                return res.status(400).json({ error: 'Malformed captureEvent payload' });
+            }
+            if (isSimulatedCapture(captureEvent)) {
+                return res.status(200).json({ ok: true, ignored: 'simulated_event' });
+            }
+            const signal = String(captureEvent.signal || 'unknown_signal').slice(0, 64);
+            const captureEventType = String(captureEvent.eventType || 'display_capture_detected').slice(0, 64);
+            const episodeKey = captureEvent.episodeId ? String(captureEvent.episodeId).slice(0, 64) : '';
+            const dedupKey = episodeKey
+                ? `${assetID}:pre:${ip}:ep:${episodeKey}`
+                : `${assetID}:pre:${ip}:${captureEventType}:${signal}`;
+            if (isDuplicateCaptureReport(dedupKey, episodeKey ? CAPTURE_DEDUP_WINDOW_MS : 5000)) {
+                return res.status(200).json({ ok: true, deduplicated: true });
+            }
             const riskScore = Number.isInteger(captureEvent.riskScore) ? captureEvent.riskScore : 80;
             recordForensicEvent({
                 assetID,
@@ -41,6 +95,10 @@ export default async function handler(req, res) {
                 riskScore,
                 metadata: {
                     rule: 'screen_capture_detected',
+                    captureEventType,
+                    detectionSource: captureEvent.detectionSource || signal,
+                    classification: captureEvent.classification || 'confirmed_browser_signal',
+                    protectionResponse: Array.isArray(captureEvent.protectionResponse) ? captureEvent.protectionResponse.join(',') : '',
                     signal,
                     viewerURL: viewerURL || '',
                     viewer_ip: ip,
@@ -51,8 +109,10 @@ export default async function handler(req, res) {
         }
 
         if (sessionID) {
+            const supabase = getSupabase();
             const token = verifySessionToken(sessionToken, assetID, sessionID);
             if (!token) return res.status(401).json({ error: 'Invalid or expired session token' });
+            if (!supabase) return res.status(500).json({ error: 'Database not configured' });
             const copyID = createCopyID(assetID, sessionID);
             const { data: revokedCopy, error: revocationError } = await supabase
                 .from('revoked_copies')
@@ -65,7 +125,21 @@ export default async function handler(req, res) {
 
             // Handle capture guard forensic event during active session
             if (captureEvent) {
-                const signal = captureEvent.signal || 'unknown_signal';
+                if (!isValidCaptureEvent(captureEvent)) {
+                    return res.status(400).json({ error: 'Malformed captureEvent payload' });
+                }
+                if (isSimulatedCapture(captureEvent)) {
+                    return res.status(200).json({ ok: true, ignored: 'simulated_event' });
+                }
+                const signal = String(captureEvent.signal || 'unknown_signal').slice(0, 64);
+                const captureEventType = String(captureEvent.eventType || 'display_capture_detected').slice(0, 64);
+                const episodeKey = captureEvent.episodeId ? String(captureEvent.episodeId).slice(0, 64) : '';
+                const dedupKey = episodeKey
+                    ? `${assetID}:${sessionID}:ep:${episodeKey}`
+                    : `${assetID}:${sessionID}:${captureEventType}:${signal}`;
+                if (isDuplicateCaptureReport(dedupKey, episodeKey ? CAPTURE_DEDUP_WINDOW_MS : 5000)) {
+                    return res.status(200).json({ ok: true, deduplicated: true });
+                }
                 const riskScore = Number.isInteger(captureEvent.riskScore) ? captureEvent.riskScore : 80;
                 recordForensicEvent({
                     assetID,
@@ -75,7 +149,12 @@ export default async function handler(req, res) {
                     riskScore,
                     metadata: {
                         rule: 'screen_capture_detected',
+                        captureEventType,
+                        detectionSource: captureEvent.detectionSource || signal,
+                        classification: captureEvent.classification || 'confirmed_browser_signal',
+                        protectionResponse: Array.isArray(captureEvent.protectionResponse) ? captureEvent.protectionResponse.join(',') : '',
                         signal,
+                        viewer_ip: ip,
                         checkpoint: Math.max(0, parseInt(checkpoint) || 0),
                         ...(captureEvent.metadata || {})
                     }
@@ -106,6 +185,8 @@ export default async function handler(req, res) {
             return res.status(200).json({ ok: true });
 
         } else {
+            const supabase = getSupabase();
+            if (!supabase) return res.status(500).json({ error: 'Database not configured' });
             // New session — resolve IP geolocation once on the backend (cached; never on heartbeats)
             const geo = await resolveIpGeolocation(ip, { supabase });
             const baseRow = {
