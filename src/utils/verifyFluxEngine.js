@@ -1805,6 +1805,32 @@ if (!isProdBuild && isDevEnvironment) {
         isProd: isProdBuild
     });
     window.VF_OS_SIMULATOR = osSimController;
+
+    (function initRecorderTabMenu() {
+        var bar = document.createElement('div');
+        bar.id = 'vf-dev-capture-panel';
+        bar.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:9999;display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:999px;background:rgba(15,23,42,0.92);backdrop-filter:blur(8px);border:1px solid rgba(148,163,184,0.28);box-shadow:0 8px 24px rgba(0,0,0,0.45);font-family:system-ui,-apple-system,sans-serif;';
+        bar.innerHTML =
+            '<button id="vf-cg-sim-btn" type="button" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:none;border-radius:999px;background:#dc2626;color:#fff;cursor:pointer;font-size:12px;font-weight:600;">' +
+                '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:inline-block;"></span>Record' +
+            '</button>' +
+            '<button id="vf-cg-clr-btn" type="button" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:none;border-radius:999px;background:#334155;color:#e2e8f0;cursor:pointer;font-size:12px;font-weight:600;">' +
+                '<span style="width:8px;height:8px;border-radius:2px;background:#cbd5e1;display:inline-block;"></span>Stop' +
+            '</button>';
+        document.body.appendChild(bar);
+
+        var recBtn = document.getElementById('vf-cg-sim-btn');
+        var stopBtn = document.getElementById('vf-cg-clr-btn');
+        recBtn.onclick = function() { osSimController.startOSRecorderSimulation(); };
+        stopBtn.onclick = function() { osSimController.stopOSRecorderSimulation(); };
+
+        window.VF_UPDATE_CAPTURE_PANEL = function() {
+            var active = osSimController.getStatus().isActive;
+            recBtn.style.opacity = active ? '0.6' : '1';
+            stopBtn.style.background = active ? '#475569' : '#334155';
+        };
+        osSimController.subscribe(window.VF_UPDATE_CAPTURE_PANEL);
+    })();
 }
 
 // ── Forensic Watermark Compositor Layer (Architecture B) ──────────────────────
